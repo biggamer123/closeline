@@ -46,6 +46,13 @@ async function binanceCloses(symbol, days = 31) {
   return rows.map((k) => Number(k[4]));
 }
 
+/** Daily prices from CoinGecko's free API (no key), oldest first. */
+async function coingeckoCloses(id, days = 30) {
+  const body = await (await get(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=${days}&interval=daily`)).json();
+  if (!Array.isArray(body.prices)) throw new Error("CoinGecko: no prices");
+  return body.prices.map((p) => p[1]);
+}
+
 /** { sigma, source, asOf } for one asset. */
 async function sigmaFor(asset) {
   const v = asset.vol;
@@ -61,6 +68,10 @@ async function sigmaFor(asset) {
       const sigma = realizedVol(await binanceCloses(v.history.symbol), 365);
       if (sigma) return { sigma, source: `30-day realized (Binance ${v.history.symbol})`, asOf: new Date().toISOString() };
     }
+    if (v.source === "realized" && v.history?.kind === "coingecko") {
+      const sigma = realizedVol(await coingeckoCloses(v.history.id), 365);
+      if (sigma) return { sigma, source: `30-day realized (CoinGecko ${v.history.id})`, asOf: new Date().toISOString() };
+    }
     if (v.source === "realized" && v.history?.kind === "fred") {
       const rows = (await fredSeries(v.history.series)).slice(-31);
       const sigma = realizedVol(rows.map((r) => r.value), 252);
@@ -72,4 +83,4 @@ async function sigmaFor(asset) {
   return { sigma: v.fallback, source: "fallback", asOf: null };
 }
 
-module.exports = { fredSeries, deribitDvol, binanceCloses, sigmaFor };
+module.exports = { fredSeries, deribitDvol, binanceCloses, coingeckoCloses, sigmaFor };

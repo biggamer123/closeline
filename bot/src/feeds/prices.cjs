@@ -3,11 +3,13 @@
 // One place to get the latest price for any asset:
 //   1. Pyth's sponsored on-chain account (free) when it is fresh
 //   2. otherwise Pyth Hermes, when PYTH_API_KEY is set
+//   3. Jupiter's price API for assets with no Pyth feed (pre-IPO tokens), if liquid enough
 // Returns { [assetId]: { price, conf, publishTime, via } | { error } }.
 
 const { MAX_PRICE_AGE_SECS } = require("@closeline/shared");
 const { readPrices } = require("./pyth-onchain.cjs");
 const { hasKey, hermesLatest } = require("./hermes.cjs");
+const { jupiterPrices } = require("./jupiter.cjs");
 
 async function latestPrices(assets) {
   const out = {};
@@ -30,7 +32,21 @@ async function latestPrices(assets) {
   } else {
     for (const a of needHermes) out[a.id] = { error: "on-chain price is stale and PYTH_API_KEY is not set" };
   }
-  for (const a of assets.filter((x) => !x.pyth)) out[a.id] = { error: "no price source configured yet" };
+  const withJupiter = assets.filter((a) => !a.pyth && a.jupiter?.mint);
+  if (withJupiter.length) {
+    try {
+      const j = await jupiterPrices(withJupiter.map((a) => a.jupiter.mint));
+      for (const a of withJupiter) {
+        const p = j[a.jupiter.mint];
+        if (!p) out[a.id] = { error: "Jupiter has no reliable price" };
+        else if (p.liquidity < (a.jupiter.minLiquidityUsd ?? 0)) out[a.id] = { error: `liquidity $${Math.round(p.liquidity)} is below the listing minimum` };
+        else out[a.id] = { ...p, conf: 0, via: "jupiter" };
+      }
+    } catch (e) {
+      for (const a of withJupiter) out[a.id] = { error: e.message };
+    }
+  }
+  for (const a of assets.filter((x) => !x.pyth && !x.jupiter?.mint)) out[a.id] = { error: "no price source configured yet" };
   return out;
 }
 

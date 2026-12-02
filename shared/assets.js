@@ -102,14 +102,16 @@ const ASSETS = [
     offHoursVolMult: 1.5,
   },
   {
-    id: "PREIPO",
-    name: "Pre-IPO token",
-    short: "Pre-IPO",
+    id: "OPENAI",
+    name: "OpenAI (PreStocks pre-IPO token)",
+    short: "OpenAI",
     type: "pre-ipo",
     tier: "C",
-    // TODO: pick the token and fill in its mint. Priced from Jupiter's price API.
-    jupiter: { mint: null },
-    vol: { source: "realized", fallback: 1.1 },
+    // Priced from Jupiter's price API, which quotes the token per display unit (the same
+    // as PreStocks and CoinGecko). Raw pool prices differ: the token uses a Token-2022
+    // display multiplier, so pool prices are not used.
+    jupiter: { mint: "PreweJYECqtQwBtpxHL171nL2K6umo692gTm7Q3rpgF", minLiquidityUsd: 250_000 },
+    vol: { source: "realized", history: { kind: "coingecko", id: "openai-prestocks-2" }, fallback: 1.2 },
     gridStepPct: 5,
     rounds: ["weekly"],
     homeMarket: null,

@@ -25,7 +25,7 @@ app/      the web app (Next.js), coming next
 | EUR/USD | A | Pyth EUR/USD | past moves | 0.5% |
 | JUP | B | Pyth JUP/USD | past moves | 5% |
 | NVDAx | B | Pyth NVDAX/USD | past moves | 2.5% |
-| Pre-IPO token | C | Jupiter price API | past moves | 5% |
+| OpenAI (PreStocks pre-IPO token) | C | Jupiter price API | past moves (CoinGecko) | 5% |
 
 Tiers set the safeguards: levels are only offered where the fair chance is 3–97% (A), 5–95% (B) or 10–90% (C), and settlement averages Pyth over 15, 30 or 60 minutes.
 
