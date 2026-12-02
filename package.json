@@ -1,0 +1,21 @@
+{
+  "name": "closeline",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Price tickets on any asset with a price feed, on the pm-AMM (Solana devnet).",
+  "workspaces": [
+    "shared",
+    "bot"
+  ],
+  "scripts": {
+    "test": "node --test \"shared/test/*.test.js\"",
+    "wallets": "node bot/scripts/make-wallets.cjs",
+    "fund": "node bot/scripts/fund.cjs",
+    "price": "node bot/scripts/price.cjs",
+    "e2e": "node bot/scripts/e2e.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

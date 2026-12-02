@@ -1,0 +1,15 @@
+{
+  "name": "@closeline/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./pmamm": "./pmamm.js"
+  },
+  "peerDependencies": {
+    "@pm-amm/sdk": "^0.2.0"
+  },
+  "description": "Pricing, asset settings and safeguards shared by the bot and the app."
+}

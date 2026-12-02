@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+dist/
+
+# Wallet keys and secrets never go in git
+keys/
+*.keypair.json
+.env
+.env.*
+!.env.example
+
+# Local data written by the bot
+data/
+
+.DS_Store
+*.log
