@@ -41,6 +41,15 @@ function niceStep(pct) {
   return NICE_STEPS.reduce((best, s) => (Math.abs(s - pct) < Math.abs(best - pct) ? s : best));
 }
 
+/**
+ * Grid step for a round: the asset's usual weekly step, made finer when the round is short
+ * (about half a typical move), so short rounds still get a full set of levels.
+ */
+function stepFor(asset, sigma, years) {
+  const half = (typicalMove({ sigma, years }) * 100) / 2;
+  return Math.min(asset.gridStepPct, niceStep(half));
+}
+
 /** Round a level price to 4 significant figures so market names stay readable. */
 function roundLevel(x) {
   const mag = Math.floor(Math.log10(Math.abs(x)));
@@ -209,6 +218,21 @@ function plainGreeks({ price, level, sigma, years, side }) {
   };
 }
 
+/**
+ * Realized volatility from a series of closing prices (oldest first), yearly.
+ * periodsPerYear: 365 for assets that trade every day, 252 for weekday-only markets.
+ */
+function realizedVol(closes, periodsPerYear) {
+  const r = [];
+  for (let i = 1; i < closes.length; i++) {
+    if (closes[i] > 0 && closes[i - 1] > 0) r.push(Math.log(closes[i] / closes[i - 1]));
+  }
+  if (r.length < 5) return null;
+  const mean = r.reduce((s, x) => s + x, 0) / r.length;
+  const variance = r.reduce((s, x) => s + (x - mean) ** 2, 0) / (r.length - 1);
+  return Math.sqrt(variance * periodsPerYear);
+}
+
 /** Market name, at most 64 bytes: "SOL ≥ 142.5 · Fri 4 Dec 4:00 PM ET". */
 function marketName(asset, level, deadlineLabel) {
   const name = `${asset.short} ≥ ${level} · ${deadlineLabel}`;
@@ -227,6 +251,7 @@ module.exports = {
   typicalMove,
   sigmaNow,
   niceStep,
+  stepFor,
   roundLevel,
   toBps,
   grid,
@@ -239,5 +264,6 @@ module.exports = {
   impliedVol,
   fearGauge,
   plainGreeks,
+  realizedVol,
   marketName,
 };

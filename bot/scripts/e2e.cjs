@@ -90,7 +90,7 @@ async function keeperBuysYes(keeper, marketPda) {
   const q = quoteSwap(m, "usdcToYes", amount);
   const sig = await keeper.send.swap(marketPda, "usdcToYes", amount, minOutput(q, 100));
   const after = marketState(await keeper.fetchMarket(marketPda));
-  log(`keeper bought ${(q.out / 1e6).toFixed(2)} YES for $${KEEPER_BUY_USD} (avg ${(q.avgPrice * 100).toFixed(1)}¢); YES now ${(after.price * 100).toFixed(1)}¢ (tx ${sig})`);
+  log(`keeper bought ${(q.out / 1e6).toFixed(2)} YES for $${KEEPER_BUY_USD} (${((amount / q.out) * 100).toFixed(1)}¢ each, fee included); YES now ${(after.price * 100).toFixed(1)}¢ (tx ${sig})`);
   return sig;
 }
 

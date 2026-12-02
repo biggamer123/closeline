@@ -62,6 +62,14 @@ test("every asset's grid has levels and short enough market names", () => {
   }
 });
 
+test("short rounds get a finer step", () => {
+  const sol = S.getAsset("SOL");
+  assert.equal(S.stepFor(sol, 0.7, WEEK), 5, "a full week keeps SOL's 5% step");
+  assert.equal(S.stepFor(sol, 0.63, 1.5 / 365), 2, "a day and a half goes finer (half a typical move is 2.02%)");
+  const g = S.grid({ price: 72, sigma: 0.63, years: 1.5 / 365, tier: "A", step: S.stepFor(sol, 0.63, 1.5 / 365) });
+  assert.ok(g.length >= 5, `only ${g.length} levels`);
+});
+
 test("pick by payout", () => {
   const args = { price: 140, sigma: 0.7, years: WEEK, tier: "A" };
   const gridLevels = S.grid({ ...args, step: 5 });
@@ -158,6 +166,14 @@ test("volatility is raised while the home market is shut", () => {
   close(S.sigmaNow(spy, 0.16, saturday), 0.24, 1e-12);
   close(S.sigmaNow(spy, 0.16, monday), 0.16, 1e-12);
   close(S.sigmaNow(sol, 0.7, saturday), 0.7, 1e-12);
+});
+
+test("realized volatility", () => {
+  // Alternating ±1% days: daily stdev ≈ 1.0%, yearly ≈ 1% × √365.
+  const closes = [100];
+  for (let i = 0; i < 30; i++) closes.push(closes.at(-1) * (i % 2 ? 1.01 : 0.99));
+  close(S.realizedVol(closes, 365), 0.01 * Math.sqrt(365), 0.01);
+  assert.equal(S.realizedVol([100, 101], 365), null, "too few prices");
 });
 
 test("safeguards", () => {
