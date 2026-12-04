@@ -5,7 +5,8 @@
   "description": "Price tickets on any asset with a price feed, on the pm-AMM (Solana devnet).",
   "workspaces": [
     "shared",
-    "bot"
+    "bot",
+    "app"
   ],
   "scripts": {
     "test": "node --test \"shared/test/*.test.js\"",

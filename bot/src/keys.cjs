@@ -5,8 +5,9 @@ const path = require("node:path");
 const { Keypair } = require("@solana/web3.js");
 const { KEYS_DIR } = require("./config.cjs");
 
-// Devnet wallets. "creator" opens and resolves markets; "keeper" trades to keep prices fair.
-const ROLES = ["creator", "keeper"];
+// Devnet wallets. "creator" opens and resolves markets; "keeper" trades to keep prices fair;
+// "gas" gives new app users a little devnet SOL for transaction fees.
+const ROLES = ["creator", "keeper", "gas"];
 
 function keyPath(role) {
   return path.join(KEYS_DIR, `${role}.json`);
