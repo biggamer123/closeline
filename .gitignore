@@ -15,3 +15,7 @@ data/
 
 .DS_Store
 *.log
+# Vercel CLI link and its local token file
+.vercel
+.env*
+!.env.example
