@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ASSETS, BOT_URL, fairChance, roundLevel, yearsBetween } from "@/lib/pricing";
+import { EXAMPLES, parseMarket } from "@/lib/parse";
 
 type Deadline = { ms: number; label: string; kind: string; minLevel: number; maxLevel: number };
 type Preview = {
@@ -14,27 +15,46 @@ type Preview = {
   sigmaSource: string;
   limits: { minChance: number; maxChance: number };
   seedUsd: number;
+  customError: string | null;
   deadlines: Deadline[];
 };
+type Mode = "level" | "rise" | "fall";
+type Side = "above" | "below";
 
-const KIND_NAME: Record<string, string> = { daily: "today's close", weekly: "this Friday", round: "open round" };
+const KIND_NAME: Record<string, string> = { daily: "today's close", weekly: "this Friday", round: "open round", custom: "your time" };
+const HOUR = 3600e3;
+/** N hours from now, rounded up to the next whole hour (custom deadlines are on the hour). */
+const hoursFromNow = (h: number) => Math.ceil((Date.now() + h * HOUR) / HOUR) * HOUR;
 
-/** Launch your own market: pick an asset, a level and a deadline; the bot opens it at the fair chance. */
-export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: string, status: string) => void }) {
+const chip = (on: boolean) =>
+  `rounded-full border px-3 py-1 text-sm ${on ? "border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200" : "border-zinc-300 dark:border-zinc-700"}`;
+
+/**
+ * Launch your own market. Pick an asset, a condition (a price level, "rises X%" or "falls X%")
+ * and a deadline, or type it as a sentence. The bot opens it at the fair chance and settles it.
+ */
+export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: string, status: string, side: Side) => void }) {
   const [assetId, setAssetId] = useState("SOL");
+  const [customMs, setCustomMs] = useState<number | null>(null);
   const [pv, setPv] = useState<Preview | null>(null);
   const [pvError, setPvError] = useState<string | null>(null);
   const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
-  const [level, setLevel] = useState<string>("");
+  const [mode, setMode] = useState<Mode>("level");
+  const [value, setValue] = useState("");
+  const [hoursInput, setHoursInput] = useState("6");
+  const [prompt, setPrompt] = useState("");
+  const [promptNote, setPromptNote] = useState<string | null>(null);
+  const [pendingKind, setPendingKind] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Load the live price, volatility and allowed deadlines (plus a custom one if chosen).
   useEffect(() => {
     let cancelled = false;
-    setPv(null);
     setPvError(null);
     setError(null);
-    fetch(`${BOT_URL}/launch/preview?asset=${assetId}`)
+    const q = `asset=${assetId}${customMs ? `&deadlineMs=${customMs}` : ""}`;
+    fetch(`${BOT_URL}/launch/preview?${q}`)
       .then(async (r) => {
         const body = await r.json();
         if (!r.ok) throw new Error(body.error || "Couldn't load this asset");
@@ -43,24 +63,67 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
       .then((p) => {
         if (cancelled) return;
         setPv(p);
-        const d = p.deadlines[0];
-        setDeadlineMs(d?.ms ?? null);
-        setLevel(String(roundLevel(p.price)));
+        if (customMs && p.deadlines.some((d) => d.ms === customMs)) setDeadlineMs(customMs);
+        else if (pendingKind) {
+          const d = p.deadlines.find((x) => (pendingKind === "monday" ? x.label.startsWith("Mon") : x.kind === pendingKind));
+          setDeadlineMs(d?.ms ?? p.deadlines[0]?.ms ?? null);
+          if (!d && p.deadlines[0]) setPromptNote(`${p.short} has no ${pendingKind === "daily" ? "close today" : pendingKind === "weekly" ? "Friday deadline" : "Monday deadline"}, so the nearest one is picked: ${p.deadlines[0].label}.`);
+        } else if (!p.deadlines.some((d) => d.ms === deadlineMs)) setDeadlineMs(p.deadlines[0]?.ms ?? null);
+        setPendingKind(null);
+        setValue((v) => (v === "" ? String(roundLevel(p.price)) : v));
       })
-      .catch((e) => !cancelled && setPvError(e.message));
+      .catch((e) => {
+        if (!cancelled) {
+          setPv(null);
+          setPvError(e.message);
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [assetId]);
+  }, [assetId, customMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const deadline = pv?.deadlines.find((d) => d.ms === deadlineMs) ?? null;
-  const lvl = Number(level);
-  const chance = useMemo(() => {
-    if (!pv || !deadline || !(lvl > 0)) return null;
-    return fairChance({ price: pv.price, level: lvl, sigma: pv.sigma, years: yearsBetween(Date.now(), deadline.ms) });
-  }, [pv, deadline, lvl]);
-  const inRange = deadline != null && lvl >= deadline.minLevel && lvl <= deadline.maxLevel;
-  const movePct = pv && lvl > 0 ? (lvl / pv.price - 1) * 100 : 0;
+
+  // The market's level, and which ticket the launcher wants (YES above, NO below).
+  const { level, side } = useMemo(() => {
+    const v = Number(value);
+    if (!pv || !(v > 0)) return { level: NaN, side: "above" as Side };
+    if (mode === "rise") return { level: roundLevel(pv.price * (1 + v / 100)), side: "above" as Side };
+    if (mode === "fall") return { level: roundLevel(pv.price * (1 - v / 100)), side: "below" as Side };
+    return { level: roundLevel(v), side: "above" as Side };
+  }, [pv, value, mode]);
+
+  const chanceAbove = useMemo(() => {
+    if (!pv || !deadline || !(level > 0)) return null;
+    return fairChance({ price: pv.price, level, sigma: pv.sigma, years: yearsBetween(Date.now(), deadline.ms) });
+  }, [pv, deadline, level]);
+  const inRange = deadline != null && level >= deadline.minLevel && level <= deadline.maxLevel;
+  const ticketChance = chanceAbove == null ? null : side === "above" ? chanceAbove : 1 - chanceAbove;
+
+  function applyPrompt() {
+    const p = parseMarket(prompt);
+    if (p.missing.length) {
+      setPromptNote(`Add ${p.missing.join(" and ")}.`);
+      return;
+    }
+    setPromptNote(null);
+    setMode(p.mode!);
+    setValue(String(p.mode === "level" ? p.level : p.pct));
+    if (p.hours != null) {
+      setHoursInput(String(p.hours));
+      setCustomMs(hoursFromNow(p.hours));
+    } else {
+      setCustomMs(null);
+      setPendingKind(p.deadlineKind!);
+    }
+    setAssetId(p.assetId!);
+    if (p.assetId === assetId && p.hours == null && pv) {
+      const d = pv.deadlines.find((x) => (p.deadlineKind === "monday" ? x.label.startsWith("Mon") : x.kind === p.deadlineKind));
+      if (d) setDeadlineMs(d.ms);
+      setPendingKind(null);
+    }
+  }
 
   async function submit() {
     if (!pv || !deadline || !inRange) return;
@@ -70,11 +133,11 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
       const r = await fetch(`${BOT_URL}/launch`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ asset: pv.asset, level: lvl, deadlineMs: deadline.ms }),
+        body: JSON.stringify({ asset: pv.asset, level, deadlineMs: deadline.ms }),
       });
       const body = await r.json();
       if (!r.ok) throw new Error(body.error || "Launch failed");
-      onLaunched(body.marketPda, body.name, body.status);
+      onLaunched(body.marketPda, body.name, body.status, side);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -82,22 +145,40 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
     }
   }
 
-  const step = pv ? Number((pv.price / 1000).toPrecision(1)) : 0.01;
-
   return (
     <section className="mb-10 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
       <h2 className="text-lg font-medium">Launch your own market</h2>
       <p className="mb-4 text-sm text-zinc-500">
-        Pick any price and deadline. The bot opens it at the fair chance with a ${pv?.seedUsd ?? 20} pool and settles it on Pyth&apos;s averaged price, so nobody can pick the result.
+        Pick any price and deadline, or just type it. The bot opens it at the fair chance with a ${pv?.seedUsd ?? 20} pool and settles it on the averaged price, so nobody can pick the
+        result.
       </p>
+
+      <div className="mb-2 flex gap-2">
+        <input
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && applyPrompt()}
+          placeholder="JUP rises 5% in 6 hours"
+          className="flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+          aria-label="Describe a market"
+        />
+        <button onClick={applyPrompt} className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
+          Fill in
+        </button>
+      </div>
+      <div className="mb-4 flex flex-wrap gap-2 text-xs text-zinc-500">
+        Try:
+        {EXAMPLES.map((ex) => (
+          <button key={ex} onClick={() => setPrompt(ex)} className="underline decoration-dotted">
+            {ex}
+          </button>
+        ))}
+      </div>
+      {promptNote && <p className="mb-3 text-sm text-amber-700 dark:text-amber-400">{promptNote}</p>}
 
       <div className="mb-3 flex flex-wrap gap-2">
         {ASSETS.map((a) => (
-          <button
-            key={a.id}
-            onClick={() => setAssetId(a.id)}
-            className={`rounded-full border px-3 py-1 text-sm ${a.id === assetId ? "border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200" : "border-zinc-300 dark:border-zinc-700"}`}
-          >
+          <button key={a.id} onClick={() => setAssetId(a.id)} className={chip(a.id === assetId)}>
             {a.short}
           </button>
         ))}
@@ -106,54 +187,79 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
       {pvError && <p className="text-sm text-zinc-500">{pvError}</p>}
       {!pv && !pvError && <p className="text-sm text-zinc-500">Loading the live price…</p>}
 
-      {pv && (
+      {pv && pv.asset === assetId && (
         <>
           <p className="mb-3 text-sm">
             {pv.name} is at <span className="font-mono">{pv.price.toPrecision(6)}</span> · typical yearly swing {(pv.sigma * 100).toFixed(0)}%
           </p>
-          <div className="mb-3 flex flex-wrap gap-2">
+
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-zinc-500">Ends</span>
             {pv.deadlines.map((d) => (
-              <button
-                key={d.ms}
-                onClick={() => setDeadlineMs(d.ms)}
-                className={`rounded-lg border px-3 py-1 text-sm ${d.ms === deadlineMs ? "border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200" : "border-zinc-300 dark:border-zinc-700"}`}
-              >
+              <button key={d.ms} onClick={() => setDeadlineMs(d.ms)} className={chip(d.ms === deadlineMs)}>
                 {d.label} <span className="text-xs text-zinc-500">({KIND_NAME[d.kind] ?? d.kind})</span>
               </button>
             ))}
+            <span className="flex items-center gap-1 text-sm">
+              or in
+              <input
+                value={hoursInput}
+                onChange={(e) => setHoursInput(e.target.value.replace(/[^\d]/g, ""))}
+                className="w-12 rounded-md border border-zinc-300 bg-transparent px-1 py-0.5 text-center dark:border-zinc-700"
+                aria-label="Hours from now"
+              />
+              hours
+              <button onClick={() => Number(hoursInput) > 0 && setCustomMs(hoursFromNow(Number(hoursInput)))} className="rounded-md border border-zinc-300 px-2 py-0.5 text-xs dark:border-zinc-700">
+                Set
+              </button>
+            </span>
           </div>
+          {pv.customError && customMs && <p className="mb-3 text-sm text-amber-700 dark:text-amber-400">{pv.customError}</p>}
+
+          <div className="mb-3 flex flex-wrap gap-2">
+            {(
+              [
+                ["level", "Ends at or above a price"],
+                ["rise", "Rises at least X%"],
+                ["fall", "Falls at least X%"],
+              ] as [Mode, string][]
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                onClick={() => {
+                  setMode(m);
+                  setValue(m === "level" ? String(roundLevel(pv.price)) : "5");
+                }}
+                className={chip(m === mode)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           {deadline && (
             <>
               <div className="flex items-center gap-3">
-                <span className="text-sm text-zinc-500">Ends at or above</span>
+                <span className="text-sm text-zinc-500">{mode === "level" ? "Price" : mode === "rise" ? "Rises by %" : "Falls by %"}</span>
                 <input
-                  type="range"
-                  min={deadline.minLevel}
-                  max={deadline.maxLevel}
-                  step={step}
-                  value={inRange ? lvl : pv.price}
-                  onChange={(e) => setLevel(String(roundLevel(Number(e.target.value))))}
-                  className="flex-1"
-                  aria-label="Level"
-                />
-                <input
-                  value={level}
-                  onChange={(e) => setLevel(e.target.value.replace(/[^\d.]/g, ""))}
-                  className="w-24 rounded-lg border border-zinc-300 bg-transparent px-2 py-1 font-mono text-sm dark:border-zinc-700"
+                  value={value}
+                  onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))}
+                  className="w-28 rounded-lg border border-zinc-300 bg-transparent px-2 py-1 font-mono text-sm dark:border-zinc-700"
                   inputMode="decimal"
-                  aria-label="Level value"
+                  aria-label="Level or percent"
                 />
               </div>
               <p className="mt-2 text-sm">
-                {inRange && chance != null ? (
+                {inRange && ticketChance != null ? (
                   <>
-                    {movePct >= 0 ? "+" : ""}
-                    {movePct.toFixed(1)}% from now · fair chance <span className="font-medium">{(chance * 100).toFixed(1)}%</span> · tickets start at about{" "}
-                    {Math.round(chance * 100)}¢
+                    Market: {pv.short} ends at or above <span className="font-mono">{level}</span> by {deadline.label}. You&apos;d hold{" "}
+                    {side === "above" ? "YES" : "NO"} tickets, fair chance <span className="font-medium">{(ticketChance * 100).toFixed(1)}%</span>, about{" "}
+                    {Math.round(ticketChance * 100)}¢ each.
                   </>
                 ) : (
                   <span className="text-amber-700 dark:text-amber-400">
-                    Pick a level between {deadline.minLevel} and {deadline.maxLevel}. Outside that the chance is under {pv.limits.minChance * 100}% or over {pv.limits.maxChance * 100}%, which is where prices get easy to push around.
+                    That works out to a level of {Number.isFinite(level) ? level : "?"}. For this deadline pick between {deadline.minLevel} and {deadline.maxLevel}: outside that the
+                    chance is under {pv.limits.minChance * 100}% or over {pv.limits.maxChance * 100}%, where prices get easy to push around.
                   </span>
                 )}
               </p>

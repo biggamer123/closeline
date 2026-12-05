@@ -41,7 +41,8 @@ async function maybeOpenDaily(client, now) {
   for (const a of DAILY_ASSETS) {
     const deadline = S.nextDailyDeadline(now, { weekdaysOnly: a.homeMarket === "US_EQUITY" });
     const label = S.nyLabel(deadline);
-    if (markets.some((m) => m.asset === a.id && m.deadlineLabel === label && !m.test)) continue;
+    // A launched market can share the deadline, so only skip once the daily grid itself (3+ levels) is open.
+    if (markets.filter((m) => m.asset === a.id && m.deadlineLabel === label && !m.test).length >= 3) continue;
     const { markets: planned, skipped } = await planRound({ kind: "daily", assetIds: [a.id], now });
     for (const s of skipped) log(`daily ${a.id}: not opened (${s.reason})`);
     if (planned.length) {

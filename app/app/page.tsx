@@ -8,6 +8,7 @@ import { useBurnerWallet } from "@/lib/useBurnerWallet";
 import { fetchTickets, groupRounds, readOnlyClient, formatLeft, type Ticket } from "@/lib/markets";
 import { Sparkline } from "./components/Sparkline";
 import { LaunchPanel } from "./components/LaunchPanel";
+import { BOT_URL, MAX_TRADE_USD, settlementRule } from "@/lib/pricing";
 
 type Side = "above" | "below";
 // HTTP calls go through the app's own /api/rpc (which holds the RPC key); subscriptions use public devnet.
@@ -114,8 +115,9 @@ export default function TradePage() {
   }, [round?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const amountNum = Number(amount);
+  const overCap = amountNum > MAX_TRADE_USD;
   const quote = useMemo(() => {
-    if (!ticket || !(amountNum > 0) || ticket.secondsLeft <= 0) return null;
+    if (!ticket || !(amountNum > 0) || amountNum > MAX_TRADE_USD || ticket.secondsLeft <= 0) return null;
     try {
       return quoteSwap(ticket.account, side === "above" ? "usdcToYes" : "usdcToNo", Math.floor(amountNum * 1e6));
     } catch {
@@ -242,9 +244,20 @@ export default function TradePage() {
           <h2 className="mb-1 text-lg font-medium">
             Will {round.assetName} end {side === "above" ? "at or above" : "below"} {ticket.level}?
           </h2>
-          <p className="mb-4 text-sm text-zinc-500">
+          <p className="mb-1 text-sm text-zinc-500">
             Deadline {round.deadlineLabel} · {formatLeft(ticket.secondsLeft)}
           </p>
+          <details className="mb-4 text-sm text-zinc-500">
+            <summary className="cursor-pointer select-none">How this settles</summary>
+            <p className="mt-1">{settlementRule(ticket.assetId, ticket.level, ticket.endTs * 1000, ticket.deadlineLabel).text}</p>
+            <p className="mt-1">
+              Every result is published with its prices:{" "}
+              <a className="underline" href={`${BOT_URL}/receipts`} target="_blank" rel="noreferrer">
+                receipts
+              </a>
+              .
+            </p>
+          </details>
 
           <ChanceChart tickets={levels} selected={levelIdx} side={side} onPick={setLevelIdx} />
 
@@ -276,6 +289,7 @@ export default function TradePage() {
               {busy ? "Working…" : "Buy tickets"}
             </button>
           </div>
+          {overCap && <p className="mt-2 text-sm text-amber-700 dark:text-amber-400">One trade can be at most ${MAX_TRADE_USD}, so a single trade can&apos;t push a small pool too far.</p>}
           {quote && (
             <p className="mt-2 text-sm text-zinc-500">
               You get about {(quote.out / 1e6).toFixed(2)} tickets ({cents((amountNum * 1e6) / quote.out)} each, 2% fee included). If you&apos;re right they pay ${(quote.out / 1e6).toFixed(2)}. The most you can lose is ${amountNum.toFixed(2)}.
@@ -296,7 +310,8 @@ export default function TradePage() {
       )}
 
       <LaunchPanel
-        onLaunched={async (pda, name, status) => {
+        onLaunched={async (pda, name, status, launchSide) => {
+          setSide(launchSide);
           setNotice({ kind: "ok", text: status === "exists" ? `"${name}" already exists, so here it is.` : `Your market is live: "${name}". Buy the first tickets above.` });
           await load();
           setFocusPda(pda);
@@ -336,6 +351,13 @@ export default function TradePage() {
           })}
         </ul>
       </section>
+
+      <footer className="mt-12 border-t border-zinc-200 pt-4 text-xs text-zinc-500 dark:border-zinc-800">
+        Unaudited hackathon prototype on Solana devnet, using test money only. Built on the pm-AMM, with prices from Pyth (and Jupiter for pre-IPO tokens).{" "}
+        <a className="underline" href={`${BOT_URL}/receipts`} target="_blank" rel="noreferrer">
+          Settlement receipts
+        </a>
+      </footer>
     </main>
   );
 }

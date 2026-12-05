@@ -5,7 +5,8 @@
 //   GET  /receipts               every settlement receipt (without the raw samples)
 //   GET  /receipts/<marketId>    one receipt with its samples
 //   GET  /history/<marketPda>    the market's chance over time
-//   GET  /launch/preview?asset=  price, volatility, deadlines and level limits for launching
+//   GET  /launch/preview?asset=[&deadlineMs=]  price, volatility, deadlines and level limits
+//                                (deadlineMs checks a custom whole-hour deadline)
 //   POST /launch                 { asset, level, deadlineMs } → opens that market
 
 const fs = require("node:fs");
@@ -72,7 +73,8 @@ function startWeb({ port, state, client, log }) {
 
         if (url.pathname === "/launch/preview" && req.method === "GET") {
           try {
-            return send(res, 200, await preview(String(url.searchParams.get("asset") || "").toUpperCase(), state.markets));
+            const customMs = url.searchParams.get("deadlineMs") ? Number(url.searchParams.get("deadlineMs")) : null;
+            return send(res, 200, await preview(String(url.searchParams.get("asset") || "").toUpperCase(), state.markets, Date.now(), customMs));
           } catch (e) {
             return send(res, 400, { error: e.message });
           }

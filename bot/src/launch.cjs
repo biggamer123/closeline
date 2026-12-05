@@ -4,7 +4,8 @@
 // opens that market. The bot stays the creator and settler, so whoever launches a market
 // can't decide its result. Safety rules:
 //   - only listed assets with a fresh, trustworthy price
-//   - only deadlines the bot already runs (next daily close, Friday, open rounds)
+//   - deadlines the bot already runs (next daily close, Friday, open rounds) or any whole hour
+//     from about an hour to 7 days ahead, as long as the asset's price feed is open then
 //   - only levels whose fair chance is inside the tier's limits (no 1¢ long-shots)
 //   - the starting price is always the fair chance, never one the launcher picks
 //   - rate limits per visitor and per day, and a minimum creator SOL balance
@@ -16,7 +17,7 @@ const { sigmaFor } = require("./feeds/vol.cjs");
 const { openMarkets } = require("./rounds.cjs");
 const { devnet } = require("./client.cjs");
 
-const LIMITS = { perVisitorPerHour: 3, perDay: 40, seedUsd: 20, minCreatorSol: 0.2, minLeadSecs: 420 };
+const LIMITS = { perVisitorPerHour: 3, perDay: 40, seedUsd: 20, minCreatorSol: 0.2, minLeadSecs: 420, maxCustomDays: 7 };
 
 const visitorLog = new Map(); // visitor -> [times]
 let dayKey = "";
@@ -35,6 +36,19 @@ function allowedDeadlines(asset, now, markets) {
   return [...out.values()].sort((a, b) => a.ms - b.ms);
 }
 
+/** A custom deadline (any whole hour) if it passes the rules, else throws with the reason. */
+function customDeadline(asset, ms, now) {
+  const tier = S.tierOf(asset.tier);
+  if (!Number.isFinite(ms) || ms % 3600e3 !== 0) throw new Error("Custom deadlines are on the hour.");
+  const win = S.settlementWindow(ms, tier.windowMins);
+  if ((win.marketEndMs - now) / 1000 < LIMITS.minLeadSecs) throw new Error("That deadline is too soon. Pick one at least an hour away.");
+  if (ms > now + LIMITS.maxCustomDays * 86400e3) throw new Error("Deadlines can be at most 7 days away.");
+  if (!S.isFeedOpen(asset, win.start) || !S.isFeedOpen(asset, ms - 60e3)) {
+    throw new Error(`${asset.short}'s price feed is closed at that time, so it couldn't settle. Pick another time.`);
+  }
+  return { ms, label: S.nyLabel(ms), kind: "custom" };
+}
+
 /** The level whose fair chance (of ending at or above it) equals `chance`. */
 function levelForChance(price, sigma, years, chance) {
   const v = sigma * Math.sqrt(years);
@@ -42,8 +56,11 @@ function levelForChance(price, sigma, years, chance) {
   return Math.exp(S.bisect(f, chance, Math.log(price) - 10 * v, Math.log(price) + 10 * v, false));
 }
 
-/** Everything the app needs to let someone pick a level: price, volatility, deadlines and level limits. */
-async function preview(assetId, markets, now = Date.now()) {
+/**
+ * Everything the app needs to let someone pick a level: price, volatility, deadlines and level limits.
+ * With customMs, that custom deadline is checked and added (or customError says why not).
+ */
+async function preview(assetId, markets, now = Date.now(), customMs = null) {
   const a = S.getAsset(assetId);
   const p = (await latestPrices([a]))[a.id];
   if (!p || p.error) throw new Error(`${a.short} has no usable price right now (${p?.error || "no price"})`);
@@ -52,7 +69,16 @@ async function preview(assetId, markets, now = Date.now()) {
   const vol = await sigmaFor(a);
   const sigma = S.sigmaNow(a, vol.sigma, now);
   const tier = S.tierOf(a.tier);
-  const deadlines = allowedDeadlines(a, now, markets).map((d) => {
+  const list = allowedDeadlines(a, now, markets);
+  let customError = null;
+  if (customMs != null && !list.some((d) => d.ms === customMs)) {
+    try {
+      list.push(customDeadline(a, customMs, now));
+    } catch (e) {
+      customError = e.message;
+    }
+  }
+  const deadlines = list.map((d) => {
     const years = S.yearsBetween(now, d.ms);
     return {
       ...d,
@@ -72,6 +98,8 @@ async function preview(assetId, markets, now = Date.now()) {
     sigmaSource: vol.source,
     limits: { minChance: tier.minChance, maxChance: tier.maxChance },
     seedUsd: LIMITS.seedUsd,
+    custom: { minHours: 1, maxDays: LIMITS.maxCustomDays },
+    customError,
     deadlines,
   };
 }
@@ -99,9 +127,10 @@ function checkRate(visitor, now) {
 async function launch({ asset: assetId, level: rawLevel, deadlineMs }, visitor, client, markets, log) {
   const now = Date.now();
   const a = S.getAsset(String(assetId || "").toUpperCase());
-  const pv = await preview(a.id, markets, now);
+  const pv = await preview(a.id, markets, now, Number(deadlineMs));
+  if (pv.customError) throw new Error(pv.customError);
   const d = pv.deadlines.find((x) => x.ms === Number(deadlineMs));
-  if (!d) throw new Error("That deadline isn't available. Pick one from the list.");
+  if (!d) throw new Error("That deadline isn't available.");
   const level = S.roundLevel(Number(rawLevel));
   if (!(level > 0)) throw new Error("Enter a price level.");
   if (level < d.minLevel || level > d.maxLevel) {

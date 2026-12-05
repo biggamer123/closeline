@@ -158,6 +158,21 @@ test("New York schedule", () => {
   assert.equal(S.isUsEquityOpen(Date.UTC(2026, 11, 25, 15, 0)), false, "Christmas");
 });
 
+test("price feeds are open when they should be", () => {
+  const sol = S.getAsset("SOL");
+  const spy = S.getAsset("SPY");
+  const gold = S.getAsset("XAU");
+  const sat = Date.UTC(2026, 11, 5, 15, 0); // Saturday 10 AM New York
+  const monMorning = Date.UTC(2026, 11, 7, 15, 0); // Monday 10 AM New York
+  const monBreak = Date.UTC(2026, 11, 7, 22, 30); // Monday 5:30 PM New York
+  assert.equal(S.isFeedOpen(sol, sat), true, "crypto never closes");
+  assert.equal(S.isFeedOpen(spy, sat), false);
+  assert.equal(S.isFeedOpen(spy, monMorning), true);
+  assert.equal(S.isFeedOpen(gold, sat), false, "gold is shut on Saturday");
+  assert.equal(S.isFeedOpen(gold, monMorning), true);
+  assert.equal(S.isFeedOpen(gold, monBreak), false, "gold's daily break");
+});
+
 test("volatility is raised while the home market is shut", () => {
   const spy = S.getAsset("SPY");
   const sol = S.getAsset("SOL");

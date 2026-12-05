@@ -65,6 +65,24 @@ function isUsEquityOpen(ms) {
   return mins >= 9 * 60 + 30 && mins < 16 * 60;
 }
 
+/**
+ * True when the asset's price feed is trading at `ms`, so a settlement window there gets real prices.
+ * Crypto and Solana tokens trade all the time. SPY only in US regular hours. Gold and FX close
+ * from Friday 17:00 to Sunday 18:00 New York, plus a daily break from 17:00 to 18:00.
+ */
+function isFeedOpen(asset, ms) {
+  if (asset.type === "index-fund") return isUsEquityOpen(ms);
+  if (asset.type === "metal" || asset.type === "fx") {
+    const p = nyParts(ms);
+    const mins = p.hh * 60 + p.mm;
+    if (p.weekday === 6) return false;
+    if (p.weekday === 5 && mins >= 17 * 60) return false;
+    if (p.weekday === 0 && mins < 18 * 60) return false;
+    return !(mins >= 17 * 60 && mins < 18 * 60);
+  }
+  return true;
+}
+
 function isHomeMarketOpen(homeMarket, ms) {
   if (!homeMarket) return true;
   if (homeMarket === "US_EQUITY") return isUsEquityOpen(ms);
@@ -140,6 +158,7 @@ module.exports = {
   nyTime,
   addDays,
   isUsEquityOpen,
+  isFeedOpen,
   isHomeMarketOpen,
   nextWeeklyDeadline,
   nextDailyDeadline,
