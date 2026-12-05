@@ -41,13 +41,19 @@ async function maybeOpenDaily(client, now) {
     busy = true;
     const now = Date.now();
     try {
-      const stored = await sampleTick(now, log);
-      if (stored) log(`stored ${stored} sample(s)`);
-      await settleTick(client, now, log);
-      if (now - lastDaily >= DAILY_CHECK_MS) {
-        lastDaily = now;
-        await maybeOpenDaily(client, now);
-      }
+      // A hung request must never freeze the bot: give each tick at most 3 minutes.
+      await Promise.race([
+        (async () => {
+          const stored = await sampleTick(now, log);
+          if (stored) log(`stored ${stored} sample(s)`);
+          await settleTick(client, now, log);
+          if (now - lastDaily >= DAILY_CHECK_MS) {
+            lastDaily = now;
+            await maybeOpenDaily(client, now);
+          }
+        })(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("tick took over 3 minutes")), 180_000)),
+      ]);
     } catch (e) {
       log(`tick error: ${e.message || e}`);
     } finally {

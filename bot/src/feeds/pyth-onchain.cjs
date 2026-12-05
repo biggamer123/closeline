@@ -46,7 +46,10 @@ function decodePriceUpdate(data) {
 }
 
 /** Latest prices for several feed ids in one RPC call. Unsponsored feeds come back as null. */
-async function readPrices(feedIds, connection = new Connection(MAINNET_RPC, "confirmed")) {
+const timeoutFetch = (url, opts = {}) => fetch(url, { ...opts, signal: AbortSignal.timeout(15_000) });
+let mainnet;
+
+async function readPrices(feedIds, connection = (mainnet ??= new Connection(MAINNET_RPC, { commitment: "confirmed", fetch: timeoutFetch }))) {
   const accounts = feedIds.map((id) => priceFeedAccount(id));
   const infos = await connection.getMultipleAccountsInfo(accounts);
   return feedIds.map((id, i) => {

@@ -10,9 +10,20 @@ const S = require("@closeline/shared");
 const store = require("./store.cjs");
 const { latestPrices } = require("./feeds/prices.cjs");
 const { explain } = require("./client.cjs");
+const { backupWindowSamples, backupLabel } = require("./feeds/backup.cjs");
 
 const SETTLE_DELAY_MS = 45_000; // wait a little after the deadline so the last prices are in
 const EXPECTED_UPDATE_SECS = 30; // free on-chain Pyth feeds update about every 30 s
+const BACKUP_AFTER_MS = 2 * 60_000; // try the backup source this long after the deadline
+const WARN_EVERY_MS = 10 * 60_000;
+const lastWarn = new Map();
+
+function warn(key, log, msg) {
+  const now = Date.now();
+  if ((lastWarn.get(key) ?? 0) > now - WARN_EVERY_MS) return;
+  lastWarn.set(key, now);
+  log(msg);
+}
 
 function openMarketsNow() {
   return store.listMarkets().filter((m) => !m.resolved && m.deadlineMs && !store.receiptExists(m.marketId));
@@ -57,12 +68,32 @@ async function sampleTick(now, log) {
 async function settleTick(client, now, log) {
   const due = groups(openMarketsNow()).filter((g) => now >= g.deadlineMs + SETTLE_DELAY_MS);
   for (const g of due) {
-    const samples = store.readSamples(g.key).filter((s) => s.at >= g.windowStartMs && s.at <= g.deadlineMs + 5_000);
+    const a = S.getAsset(g.asset);
+    let samples = store.readSamples(g.key).filter((s) => s.at >= g.windowStartMs && s.at <= g.deadlineMs + 5_000);
+    let source = a.pyth ? `Pyth ${a.pyth.symbol}` : "Jupiter Price API";
+    let usedBackup = false;
     const expected = ((g.windowMins || 15) * 60) / EXPECTED_UPDATE_SECS;
     const needed = Math.max(3, Math.floor(expected / 4));
     if (samples.length < needed) {
-      log(`${g.asset} ${S.nyLabel(g.deadlineMs)}: NOT settling, only ${samples.length} of ${needed} samples needed. Check the price feed.`);
-      continue;
+      // The bot missed the window. Use a backup history if the asset has one.
+      let backup = null;
+      if (now >= g.deadlineMs + BACKUP_AFTER_MS) {
+        try {
+          backup = await backupWindowSamples(a, g.windowStartMs, g.deadlineMs);
+        } catch (e) {
+          warn(g.key, log, `${g.asset}: backup prices failed (${e.message})`);
+        }
+      }
+      const neededBackup = Math.max(2, Math.floor((g.windowMins || 15) / 2));
+      if (backup && backup.length >= neededBackup) {
+        log(`${g.asset} ${S.nyLabel(g.deadlineMs)}: only ${samples.length} live samples; using ${backup.length} backup prices (${backupLabel(a)})`);
+        samples = backup;
+        source = `${backupLabel(a)} (backup: the bot missed the live ${source} samples)`;
+        usedBackup = true;
+      } else {
+        warn(g.key, log, `${g.asset} ${S.nyLabel(g.deadlineMs)}: NOT settling, only ${samples.length} of ${needed} samples and no usable backup. Needs a manual check.`);
+        continue;
+      }
     }
     const average = samples.reduce((s, x) => s + x.price, 0) / samples.length;
     log(`${g.asset} ${S.nyLabel(g.deadlineMs)}: average of ${samples.length} samples = ${average}`);
@@ -94,7 +125,8 @@ async function settleTick(client, now, log) {
         sampleCount: samples.length,
         average,
         widestConfidence: Math.max(...samples.map((s) => s.conf || 0)),
-        source: S.getAsset(m.asset).pyth ? `Pyth ${S.getAsset(m.asset).pyth.symbol}` : "Jupiter Price API",
+        source,
+        usedBackup,
         result: side,
         resolveTx,
         creatorClaims: { residuals, winnings },

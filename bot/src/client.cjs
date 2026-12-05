@@ -6,9 +6,12 @@ const { PmAmmClient, mapAnchorError } = require("@pm-amm/sdk");
 const { DEVNET_RPC, PM_AMM_PROGRAM_ID, DEVNET_USDC } = require("./config.cjs");
 const { loadKeypair } = require("./keys.cjs");
 
+/** fetch with a timeout, so one stuck request can't freeze the bot. */
+const timeoutFetch = (url, opts = {}) => fetch(url, { ...opts, signal: AbortSignal.timeout(20_000) });
+
 let connection;
 function devnet() {
-  connection ??= new Connection(DEVNET_RPC, "confirmed");
+  connection ??= new Connection(DEVNET_RPC, { commitment: "confirmed", fetch: timeoutFetch });
   return connection;
 }
 
@@ -30,4 +33,4 @@ function explain(err) {
   return String(err && err.message ? err.message : err).slice(0, 300);
 }
 
-module.exports = { devnet, clientFor, explain };
+module.exports = { devnet, clientFor, explain, timeoutFetch };
