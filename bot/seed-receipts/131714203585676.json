@@ -1,0 +1,133 @@
+{
+  "marketId": 131714203585676,
+  "marketPda": "GzfgbWrfkwe5Smu1UAGyDzYqFHBN3jcbG1XkGs8X4VzW",
+  "name": "SOL ≥ 62.92 · Fri, Dec 4, 4:00 PM ET",
+  "asset": "SOL",
+  "round": "daily-2026-12-04",
+  "level": 62.92,
+  "deadline": "2026-12-04T21:00:00.000Z",
+  "window": {
+    "start": "2026-12-04T20:45:00.000Z",
+    "end": "2026-12-04T21:00:00.000Z",
+    "minutes": 15
+  },
+  "sampleCount": 15,
+  "average": 61.803999999999995,
+  "widestConfidence": 0,
+  "source": "Binance SOLUSDT 1-minute closes (backup: the bot missed the live Pyth Crypto.SOL/USD samples)",
+  "usedBackup": true,
+  "result": "no",
+  "resolveTx": "3wx6xaWBjG3sLJfGZHJu4YjtCa1Ph8DfbgTHXrKEceHmxCiQ2XfjDGnpRkEcs6sqn78hdyX5KhxuNwzrxDZjLKsJ",
+  "creatorClaims": {
+    "residuals": "3Fj7dNi1snTq7aEx8t3qZSgB1x4d4LmPvYK6LtA7BS6dkK6t22tT2CXQpY9iXdrCymu9wvzLk5Etjudv3z4zZro3",
+    "winnings": "296rdHaMszybQ3GgqWmRRfiVA8mktXsTADGLaYXE2nytQMCUP1NBg6ZQPtcbH1hiMVSdZ35BtPhAWMFk98acXT1a"
+  },
+  "samples": [
+    {
+      "price": 61.4,
+      "conf": 0,
+      "publishTime": 1796417159,
+      "at": 1796417159999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.27,
+      "conf": 0,
+      "publishTime": 1796417219,
+      "at": 1796417219999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.53,
+      "conf": 0,
+      "publishTime": 1796417279,
+      "at": 1796417279999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.58,
+      "conf": 0,
+      "publishTime": 1796417339,
+      "at": 1796417339999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.61,
+      "conf": 0,
+      "publishTime": 1796417399,
+      "at": 1796417399999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.74,
+      "conf": 0,
+      "publishTime": 1796417459,
+      "at": 1796417459999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.78,
+      "conf": 0,
+      "publishTime": 1796417519,
+      "at": 1796417519999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.71,
+      "conf": 0,
+      "publishTime": 1796417579,
+      "at": 1796417579999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.71,
+      "conf": 0,
+      "publishTime": 1796417639,
+      "at": 1796417639999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.65,
+      "conf": 0,
+      "publishTime": 1796417699,
+      "at": 1796417699999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 61.8,
+      "conf": 0,
+      "publishTime": 1796417759,
+      "at": 1796417759999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 62.07,
+      "conf": 0,
+      "publishTime": 1796417819,
+      "at": 1796417819999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 62.41,
+      "conf": 0,
+      "publishTime": 1796417879,
+      "at": 1796417879999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 62.48,
+      "conf": 0,
+      "publishTime": 1796417939,
+      "at": 1796417939999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 62.32,
+      "conf": 0,
+      "publishTime": 1796417999,
+      "at": 1796417999999,
+      "via": "binance SOLUSDT 1m close"
+    }
+  ],
+  "settledAt": "2026-12-05T12:03:42.128Z"
+}

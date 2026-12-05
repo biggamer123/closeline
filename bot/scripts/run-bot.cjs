@@ -84,8 +84,20 @@ function startWeb() {
     .listen(PORT, () => log(`web: listening on ${PORT}`));
 }
 
+/** A fresh server starts with the receipts settled before it existed (bot/seed-receipts). */
+function seedReceipts() {
+  const from = path.join(__dirname, "..", "seed-receipts");
+  const to = path.join(DATA_DIR, "receipts");
+  if (!fs.existsSync(from)) return;
+  fs.mkdirSync(to, { recursive: true });
+  for (const f of fs.readdirSync(from)) {
+    if (f.endsWith(".json") && !fs.existsSync(path.join(to, f))) fs.copyFileSync(path.join(from, f), path.join(to, f));
+  }
+}
+
 (async () => {
   const { client } = clientFor("creator");
+  seedReceipts();
   startWeb();
   await refreshList(client, true);
   log(`Closeline bot started. ${markets.length} Closeline markets on-chain, ${unresolved(markets).length} unresolved.`);

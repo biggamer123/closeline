@@ -1,0 +1,42 @@
+{
+  "marketId": 115059611718444,
+  "marketPda": "DSfaxYbv6McbphteYhZtAM4bMzq9MhtraV2ueBETshma",
+  "name": "TEST SOL ≥ 64.13 · Fri, Dec 4, 10:50 AM ET",
+  "asset": "SOL",
+  "round": "test-2026-12-04T15:41",
+  "level": 64.13,
+  "deadline": "2026-12-04T15:50:37.274Z",
+  "window": {
+    "start": "2026-12-04T15:48:37.274Z",
+    "end": "2026-12-04T15:50:37.274Z",
+    "minutes": 2
+  },
+  "sampleCount": 2,
+  "average": 64.255,
+  "widestConfidence": 0,
+  "source": "Binance SOLUSDT 1-minute closes (backup: the bot missed the live Pyth Crypto.SOL/USD samples)",
+  "usedBackup": true,
+  "result": "yes",
+  "resolveTx": "2bLJTmBEehSq7cQTpJbewyVtMhFekU6XkKbU7JBk48AzPJn3XDG3NFkrV6dwYnqouqsibBW2dghbKYTyLpygJkoz",
+  "creatorClaims": {
+    "residuals": "2XuBjJnFDPiqTyS9wLmYpQn3KxwogLU1xL56U4e9AtBw5a4mKw3JYTDt9Qi7brg7Td13RMtwXj52Wrrv4LRgMPmp",
+    "winnings": "3JSVXZ829bK62P7adxqfdRwyXVQ6EAiMejwatsg26RiehhaNnqXXfqv7CEZJNPwWLqpDGRin9s13H8i2n5gjR2f8"
+  },
+  "samples": [
+    {
+      "price": 64.25,
+      "conf": 0,
+      "publishTime": 1796399339,
+      "at": 1796399339999,
+      "via": "binance SOLUSDT 1m close"
+    },
+    {
+      "price": 64.26,
+      "conf": 0,
+      "publishTime": 1796399399,
+      "at": 1796399399999,
+      "via": "binance SOLUSDT 1m close"
+    }
+  ],
+  "settledAt": "2026-12-05T12:05:22.013Z"
+}

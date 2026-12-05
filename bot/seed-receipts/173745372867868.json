@@ -1,0 +1,51 @@
+{
+  "market": {
+    "asset": "SOL",
+    "marketId": 173745372867868,
+    "marketPda": "C1QvB6aoKxtxm7WeTj46i8iEQtZK14k4TxQV7W53fhka",
+    "name": "SOL ≥ 71.83 · Wed, Dec 2, 1:52 PM ET",
+    "level": 71.83,
+    "openedAt": "2026-12-02T18:45:11.394Z",
+    "priceAtOpen": 71.82589951,
+    "sigma": 0.7,
+    "fairChance": 0.49057319575167,
+    "initialPriceBps": 4906,
+    "poolUsd": 50,
+    "marketEndMs": 1796237471394,
+    "deadlineMs": 1796237531394,
+    "windowSecs": 60,
+    "createTx": "2ZwBEubvH7AXaZAkpQ6sms6Dex2gQLLHUmsQGbKgDD61VLCPzAKTBBNxBM6c5fd9EXmLHLkFAsDBdvESt6zQeSDq",
+    "keeperBuyTx": "2PdTbcN7bjvt8fNVKJBdPL5p8jucBaxnnnNpLqUh5QLmsPAixExRRyy1MQB8q8dz9VUZwo3WNv2yWvhAYJox6nzJ"
+  },
+  "window": {
+    "start": "2026-12-02T18:51:11.394Z",
+    "end": "2026-12-02T18:52:11.394Z"
+  },
+  "sampleCount": 2,
+  "samples": [
+    {
+      "price": 71.92181738000001,
+      "conf": 0.02459144,
+      "publishTime": 1796237459
+    },
+    {
+      "price": 71.9303776,
+      "conf": 0.02602378,
+      "publishTime": 1796237514
+    }
+  ],
+  "average": 71.92609749,
+  "widestConfidence": 0.02602378,
+  "result": "yes",
+  "resolveTx": "Yf24DBCLb7Mao9tv583GVMFGiWN3WJParqjAwTtuVGhHrGeLXqFoYJQ8sQwEN1KYZ9u6DjmGvUbKqPCiQqYy6e5",
+  "claims": {
+    "keeper": "3dUEetJSsKqLmc5P7AY4APppVF4ybBmVpmDZx8ebotphmQpPiuhdYKAk4Em4srXkv1XiqdTAViH9JT6G6Lci7GwL",
+    "creatorResiduals": "5c1vxRaSxD42D9MpkPqZKquPqAcemQ8R4WLEvarJERA1tvh5qxNroyvB1p3t1mUBW7m2CaPy9TJpPUF3Cx8RDQya",
+    "creatorWinnings": "2CwcZWbdfVBkU8hXpzPJSNMM86uq4kibuZkzFUXAQECeYuXFHBUXxBGRCU4b9U4UNt1kwynL2byXrjikLTFZ9EKR"
+  },
+  "source": {
+    "feed": "Crypto.SOL/USD",
+    "feedId": "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+    "via": "Pyth sponsored price account on Solana mainnet"
+  }
+}
