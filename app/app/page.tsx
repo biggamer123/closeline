@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
-import { quoteSwap, minOutput } from "@closeline/shared/pmamm";
+import { quoteSwap, minOutput, marketState } from "@closeline/shared/pmamm";
 import { useBurnerWallet } from "@/lib/useBurnerWallet";
 import { fetchTickets, groupRounds, readOnlyClient, formatLeft, type Ticket } from "@/lib/markets";
+import { Sparkline } from "./components/Sparkline";
+import { LaunchPanel } from "./components/LaunchPanel";
 
 type Side = "above" | "below";
 // HTTP calls go through the app's own /api/rpc (which holds the RPC key); subscriptions use public devnet.
@@ -25,7 +27,11 @@ export default function TradePage() {
   const [amount, setAmount] = useState("5");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string; tx?: string } | null>(null);
-  const [holdings, setHoldings] = useState<Map<string, number>>(new Map());
+  // Token balances by mint: display amount and raw 6-decimal amount (for selling back).
+  const [holdings, setHoldings] = useState<Map<string, { ui: number; raw: number }>>(new Map());
+  const [focusPda, setFocusPda] = useState<string | null>(null);
+  const keepLevel = useRef(false);
+  const autoCollected = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     try {
@@ -38,13 +44,17 @@ export default function TradePage() {
 
   const loadHoldings = useCallback(async () => {
     if (!wallet.publicKey) return;
-    const map = new Map<string, number>();
+    const map = new Map<string, { ui: number; raw: number }>();
     for (const programId of [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]) {
       const res = await wallet.connection.getParsedTokenAccountsByOwner(wallet.publicKey, { programId });
       for (const { account } of res.value) {
         const info = account.data.parsed.info;
-        const amt = Number(info.tokenAmount.uiAmount || 0);
-        if (amt > 0) map.set(info.mint, (map.get(info.mint) || 0) + amt);
+        const ui = Number(info.tokenAmount.uiAmount || 0);
+        const raw = Number(info.tokenAmount.amount || 0);
+        if (raw > 0) {
+          const prev = map.get(info.mint) || { ui: 0, raw: 0 };
+          map.set(info.mint, { ui: prev.ui + ui, raw: prev.raw + raw });
+        }
       }
     }
     setHoldings(map);
@@ -79,9 +89,26 @@ export default function TradePage() {
   const levels = round?.tickets ?? [];
   const ticket = levels[Math.min(levelIdx, levels.length - 1)];
 
+  // Jump to a market (e.g. one just launched) once it shows up in the list.
+  useEffect(() => {
+    if (!focusPda || !tickets) return;
+    const t = tickets.find((x) => x.pda.toBase58() === focusPda);
+    if (!t) return;
+    const r = groupRounds(tickets).find((g) => g.key === `${t.assetId}|${t.deadlineLabel}`);
+    if (!r) return;
+    keepLevel.current = true;
+    setRoundKey(r.key);
+    setLevelIdx(r.tickets.findIndex((x) => x.pda.toBase58() === focusPda));
+    setFocusPda(null);
+  }, [focusPda, tickets]);
+
   useEffect(() => {
     // Start on the level closest to a coin flip when the round changes.
     if (!round) return;
+    if (keepLevel.current) {
+      keepLevel.current = false;
+      return;
+    }
     const i = round.tickets.reduce((best, t, j) => (Math.abs(t.chanceAbove - 0.5) < Math.abs(round.tickets[best].chanceAbove - 0.5) ? j : best), 0);
     setLevelIdx(i);
   }, [round?.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -104,8 +131,11 @@ export default function TradePage() {
       const dir = side === "above" ? "usdcToYes" : "usdcToNo";
       const fresh = (await reader.fetchMarket(ticket.pda))!;
       const q = quoteSwap(fresh, dir, Math.floor(amountNum * 1e6));
+      const before = side === "above" ? marketState(fresh).price : 1 - marketState(fresh).price;
       const tx = await wallet.client.send.swap(ticket.pda, dir, Math.floor(amountNum * 1e6), minOutput(q, 100));
-      setNotice({ kind: "ok", text: `Bought ${(q.out / 1e6).toFixed(2)} tickets.`, tx });
+      const afterAcc = await reader.fetchMarket(ticket.pda);
+      const after = afterAcc ? (side === "above" ? marketState(afterAcc).price : 1 - marketState(afterAcc).price) : before;
+      setNotice({ kind: "ok", text: `Bought ${(q.out / 1e6).toFixed(2)} tickets. Your trade moved the chance from ${pct(before)} to ${pct(after)}.`, tx });
       wallet.refresh();
       await load();
     } catch (e) {
@@ -115,12 +145,32 @@ export default function TradePage() {
     }
   }
 
-  async function collect(t: Ticket) {
+  /** Sell tickets back to the pool at today's price. */
+  async function cashOut(t: Ticket, s: Side, raw: number) {
+    if (!wallet.client) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const dir = s === "above" ? "yesToUsdc" : "noToUsdc";
+      const fresh = (await reader.fetchMarket(t.pda))!;
+      const q = quoteSwap(fresh, dir, raw);
+      const tx = await wallet.client.send.swap(t.pda, dir, raw, minOutput(q, 100));
+      setNotice({ kind: "ok", text: `Cashed out ${(raw / 1e6).toFixed(2)} tickets for $${(q.out / 1e6).toFixed(2)}.`, tx });
+      wallet.refresh();
+      await load();
+    } catch (e) {
+      setNotice({ kind: "err", text: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function collect(t: Ticket, auto = false) {
     if (!wallet.client) return;
     setBusy(true);
     try {
       const tx = await wallet.client.send.claimWinnings(t.pda);
-      setNotice({ kind: "ok", text: `Collected winnings from ${t.short} ≥ ${t.level}.`, tx });
+      setNotice({ kind: "ok", text: `${auto ? "Winnings collected automatically" : "Collected winnings"} from ${t.short} ≥ ${t.level}.`, tx });
       wallet.refresh();
       await loadHoldings();
     } catch (e) {
@@ -131,13 +181,24 @@ export default function TradePage() {
   }
 
   const myTickets = (tickets ?? []).flatMap((t) => {
-    const yes = holdings.get(t.account.yesMint.toBase58()) || 0;
-    const no = holdings.get(t.account.noMint.toBase58()) || 0;
-    const rows: { t: Ticket; side: Side; qty: number }[] = [];
-    if (yes > 0.0001) rows.push({ t, side: "above", qty: yes });
-    if (no > 0.0001) rows.push({ t, side: "below", qty: no });
+    const yes = holdings.get(t.account.yesMint.toBase58());
+    const no = holdings.get(t.account.noMint.toBase58());
+    const rows: { t: Ticket; side: Side; qty: number; raw: number }[] = [];
+    if (yes && yes.ui > 0.0001) rows.push({ t, side: "above", qty: yes.ui, raw: yes.raw });
+    if (no && no.ui > 0.0001) rows.push({ t, side: "below", qty: no.ui, raw: no.raw });
     return rows;
   });
+
+  // Winnings are collected automatically: no click needed once a market settles your way.
+  useEffect(() => {
+    if (busy || !wallet.client) return;
+    const due = myTickets.find(
+      ({ t, side: s }) => t.resolved && ((s === "above" && t.winner === "yes") || (s === "below" && t.winner === "no")) && !autoCollected.current.has(t.pda.toBase58()),
+    );
+    if (!due) return;
+    autoCollected.current.add(due.t.pda.toBase58());
+    collect(due.t, true);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const price = ticket ? (side === "above" ? ticket.chanceAbove : 1 - ticket.chanceAbove) : 0;
 
@@ -206,6 +267,8 @@ export default function TradePage() {
             <Stat label="Pays if right" value={price > 0 ? `${(1 / price).toFixed(2)}×` : "–"} />
           </div>
 
+          <Sparkline marketPda={ticket.pda.toBase58()} side={side} now={ticket.chanceAbove} />
+
           <div className="mt-4 flex items-center gap-3">
             <label className="text-sm text-zinc-500" htmlFor="amt">Spend $</label>
             <input id="amt" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} className="w-24 rounded-lg border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700" inputMode="decimal" />
@@ -232,11 +295,20 @@ export default function TradePage() {
         </p>
       )}
 
+      <LaunchPanel
+        onLaunched={async (pda, name, status) => {
+          setNotice({ kind: "ok", text: status === "exists" ? `"${name}" already exists, so here it is.` : `Your market is live: "${name}". Buy the first tickets above.` });
+          await load();
+          setFocusPda(pda);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
+
       <section>
         <h2 className="mb-3 text-lg font-medium">Your tickets</h2>
         {myTickets.length === 0 && <p className="text-sm text-zinc-500">None yet.</p>}
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {myTickets.map(({ t, side: s, qty }) => {
+          {myTickets.map(({ t, side: s, qty, raw }) => {
             const won = t.resolved && ((s === "above" && t.winner === "yes") || (s === "below" && t.winner === "no"));
             const value = t.resolved ? (won ? qty : 0) : qty * (s === "above" ? t.chanceAbove : 1 - t.chanceAbove);
             return (
@@ -251,6 +323,12 @@ export default function TradePage() {
                       Collect
                     </button>
                   )}
+                  {!t.resolved && t.secondsLeft > 0 && (
+                    <button onClick={() => cashOut(t, s, raw)} disabled={busy} className="rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700">
+                      Cash out
+                    </button>
+                  )}
+                  {!t.resolved && t.secondsLeft <= 0 && <span className="text-xs text-zinc-500">settling</span>}
                   {t.resolved && !won && <span className="text-xs text-zinc-500">lost</span>}
                 </span>
               </li>

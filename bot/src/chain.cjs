@@ -8,6 +8,7 @@
 // plus the asset tier's window length.
 
 const S = require("@closeline/shared");
+const { marketState } = require("@closeline/shared/pmamm");
 
 const NAME_RE = /^(TEST )?(.+?) ≥ ([\d.]+) · (.+)$/;
 const BY_SHORT = new Map(S.ASSETS.map((a) => [a.short, a]));
@@ -44,6 +45,8 @@ function toRecord(publicKey, account) {
     deadlineMs: isTest ? windowStartMs + windowMins * 60e3 : Math.round((windowStartMs + windowMins * 60e3) / 60e3) * 60e3,
     resolved: account.resolved,
     winningSide: account.winningSide,
+    // The pool's chance that it ends at or above the level, right now.
+    chance: account.resolved ? null : marketState(account).price,
     test: isTest,
   };
 }
