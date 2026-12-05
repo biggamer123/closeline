@@ -3,7 +3,8 @@
 // Starting volatility for each asset, from free public sources:
 //   FRED      VIX (SPY) and GVZ (gold) implied volatility, and EUR/USD daily closes
 //   Deribit   DVOL for BTC
-//   Binance   daily closes for SOL and JUP (realized volatility)
+//   Kraken    daily closes for SOL and JUP (realized volatility)
+//   CoinGecko daily prices for the OpenAI pre-IPO token
 // Any failure falls back to the asset's fixed number, and the result says which was used.
 
 const { realizedVol } = require("@closeline/shared");
@@ -39,11 +40,13 @@ async function deribitDvol(currency) {
   return rows.at(-1)[4];
 }
 
-/** Last `days` daily closes from Binance, oldest first. */
-async function binanceCloses(symbol, days = 31) {
-  const rows = await (await get(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1d&limit=${days}`)).json();
-  if (!Array.isArray(rows)) throw new Error(`Binance: ${JSON.stringify(rows).slice(0, 80)}`);
-  return rows.map((k) => Number(k[4]));
+/** Last `days` daily closes from Kraken, oldest first (Kraken serves US servers; Binance doesn't). */
+async function krakenCloses(pair, days = 31) {
+  const body = await (await get(`https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=1440`)).json();
+  if (body.error?.length) throw new Error(`Kraken: ${body.error.join(", ")}`);
+  const key = Object.keys(body.result || {}).find((k) => k !== "last");
+  if (!key) throw new Error("Kraken: no data");
+  return body.result[key].slice(-days).map((k) => Number(k[4]));
 }
 
 /** Daily prices from CoinGecko's free API (no key), oldest first. */
@@ -64,9 +67,9 @@ async function sigmaFor(asset) {
     if (v.source === "deribit-dvol") {
       return { sigma: (await deribitDvol(v.currency)) / 100, source: `Deribit DVOL ${v.currency}`, asOf: new Date().toISOString() };
     }
-    if (v.source === "realized" && v.history?.kind === "binance") {
-      const sigma = realizedVol(await binanceCloses(v.history.symbol), 365);
-      if (sigma) return { sigma, source: `30-day realized (Binance ${v.history.symbol})`, asOf: new Date().toISOString() };
+    if (v.source === "realized" && v.history?.kind === "kraken") {
+      const sigma = realizedVol(await krakenCloses(v.history.pair), 365);
+      if (sigma) return { sigma, source: `30-day realized (Kraken ${v.history.pair})`, asOf: new Date().toISOString() };
     }
     if (v.source === "realized" && v.history?.kind === "coingecko") {
       const sigma = realizedVol(await coingeckoCloses(v.history.id), 365);
@@ -83,4 +86,4 @@ async function sigmaFor(asset) {
   return { sigma: v.fallback, source: "fallback", asOf: null };
 }
 
-module.exports = { fredSeries, deribitDvol, binanceCloses, coingeckoCloses, sigmaFor };
+module.exports = { fredSeries, deribitDvol, krakenCloses, coingeckoCloses, sigmaFor };

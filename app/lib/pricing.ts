@@ -8,7 +8,7 @@ export type Asset = {
   tier: string;
   pyth?: { symbol: string };
   jupiter?: { mint: string };
-  vol?: { history?: { kind: string; symbol?: string } };
+  vol?: { history?: { kind: string; pair?: string } };
 };
 
 type Shared = {
@@ -36,7 +36,7 @@ export function settlementRule(assetId: string, level: number, tradingEndsMs: nu
   const a = S.getAsset(assetId);
   const windowMins = S.TIERS[a.tier].windowMins;
   const source = a.pyth ? `Pyth ${a.pyth.symbol}` : "Jupiter's price API";
-  const backup = a.vol?.history?.kind === "binance" ? `Binance ${a.vol.history.symbol} 1-minute closes` : null;
+  const backup = a.vol?.history?.kind === "kraken" ? `Kraken ${a.vol.history.pair} 1-minute closes` : null;
   return {
     stops: nyLabel(tradingEndsMs),
     text:
