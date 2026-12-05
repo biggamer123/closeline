@@ -13,9 +13,15 @@ function keyPath(role) {
   return path.join(KEYS_DIR, `${role}.json`);
 }
 
+/**
+ * A wallet from its environment variable (CREATOR_SECRET_KEY, a JSON array of 64 numbers,
+ * as used on the server) or else from keys/<role>.json (local development).
+ */
 function loadKeypair(role) {
+  const env = process.env[`${role.toUpperCase()}_SECRET_KEY`];
+  if (env) return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(env)));
   const file = keyPath(role);
-  if (!fs.existsSync(file)) throw new Error(`Missing ${file}. Run: npm run wallets`);
+  if (!fs.existsSync(file)) throw new Error(`Missing ${file} (or ${role.toUpperCase()}_SECRET_KEY). Run: npm run wallets`);
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(file, "utf8"))));
 }
 

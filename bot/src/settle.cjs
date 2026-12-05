@@ -25,8 +25,9 @@ function warn(key, log, msg) {
   log(msg);
 }
 
-function openMarketsNow() {
-  return store.listMarkets().filter((m) => !m.resolved && m.deadlineMs && !store.receiptExists(m.marketId));
+/** Unresolved markets from the on-chain list (see chain.cjs). */
+function unresolved(markets) {
+  return markets.filter((m) => !m.resolved && m.deadlineMs && !store.receiptExists(m.marketId));
 }
 
 /** Groups unresolved markets by asset and deadline: all levels share one set of samples. */
@@ -41,8 +42,8 @@ function groups(markets) {
 }
 
 /** Store a sample for every asset whose window is open now. */
-async function sampleTick(now, log) {
-  const live = groups(openMarketsNow()).filter((g) => now >= g.windowStartMs && now <= g.deadlineMs);
+async function sampleTick(markets, now, log) {
+  const live = groups(unresolved(markets)).filter((g) => now >= g.windowStartMs && now <= g.deadlineMs);
   if (!live.length) return 0;
   const assets = [...new Set(live.map((g) => g.asset))].map((id) => S.getAsset(id));
   const prices = await latestPrices(assets);
@@ -65,8 +66,8 @@ async function sampleTick(now, log) {
 }
 
 /** Settle every group whose deadline has passed. */
-async function settleTick(client, now, log) {
-  const due = groups(openMarketsNow()).filter((g) => now >= g.deadlineMs + SETTLE_DELAY_MS);
+async function settleTick(client, markets, now, log) {
+  const due = groups(unresolved(markets)).filter((g) => now >= g.deadlineMs + SETTLE_DELAY_MS);
   for (const g of due) {
     const a = S.getAsset(g.asset);
     let samples = store.readSamples(g.key).filter((s) => s.at >= g.windowStartMs && s.at <= g.deadlineMs + 5_000);
@@ -134,11 +135,11 @@ async function settleTick(client, now, log) {
         settledAt: new Date().toISOString(),
       };
       store.saveReceipt(m.marketId, receipt);
-      store.saveMarket({ ...m, resolved: true, result: side, average, resolveTx });
+      m.resolved = true;
       log(`  #${m.marketId} "${m.name}" → ${side.toUpperCase()}`);
     }
   }
   return due.length;
 }
 
-module.exports = { sampleTick, settleTick, openMarketsNow };
+module.exports = { sampleTick, settleTick, unresolved };

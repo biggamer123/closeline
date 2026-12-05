@@ -9,7 +9,10 @@ const ROOT = path.join(__dirname, "..", "..");
 module.exports = {
   ROOT,
   KEYS_DIR: path.join(ROOT, "keys"),
-  DATA_DIR: path.join(ROOT, "data"),
+  // On a server, point DATA_DIR at a persistent volume (samples and receipts live here).
+  DATA_DIR: process.env.DATA_DIR || path.join(ROOT, "data"),
+  // The bot's web endpoint (receipts and health) listens here when PORT is set.
+  PORT: process.env.PORT ? Number(process.env.PORT) : null,
 
   // Markets live on devnet.
   DEVNET_RPC: process.env.DEVNET_RPC || "https://api.devnet.solana.com",

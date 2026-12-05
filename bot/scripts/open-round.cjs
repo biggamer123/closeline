@@ -12,6 +12,7 @@ const { LAMPORTS_PER_SOL } = require("@solana/web3.js");
 const S = require("@closeline/shared");
 const { planRound, openMarkets, deadlineFromDate } = require("../src/rounds.cjs");
 const { clientFor, devnet } = require("../src/client.cjs");
+const { listMarkets } = require("../src/chain.cjs");
 
 const arg = (name) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -42,7 +43,8 @@ const arg = (name) => {
   const sol = (await devnet().getBalance(keypair.publicKey)) / LAMPORTS_PER_SOL;
   if (sol < markets.length * 0.04) throw new Error(`creator has ${sol} SOL, not enough for ${markets.length} markets`);
   console.log(`\nOpening (creator has ${sol.toFixed(3)} SOL)…`);
-  const res = await openMarkets(client, markets);
+  const existingNames = new Set((await listMarkets(client)).map((m) => m.name));
+  const res = await openMarkets(client, markets, { existingNames });
   console.log(`\nDone: ${res.opened.length} opened, ${res.existing.length} already open, ${res.failed.length} failed`);
   if (res.failed.length) process.exitCode = 1;
 })().catch((e) => {

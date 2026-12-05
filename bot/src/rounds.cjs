@@ -93,11 +93,15 @@ async function planRound({ kind, deadlineMs, assetIds, now = Date.now() }) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Opens planned markets that are not already open. Returns { opened, existing, failed }. */
-async function openMarkets(client, markets, { log = console.log } = {}) {
+/**
+ * Opens planned markets that are not already open. Returns { opened, existing, failed }.
+ * existingNames: names of markets already on-chain (from chain.listMarkets), so re-runs and
+ * server restarts never open the same level twice.
+ */
+async function openMarkets(client, markets, { log = console.log, existingNames = new Set() } = {}) {
   const result = { opened: [], existing: [], failed: [] };
   for (const m of markets) {
-    const already = store.findMarket(m.round, m.asset, m.level);
+    const already = existingNames.has(m.name) ? m : store.findMarket(m.round, m.asset, m.level);
     if (already) {
       result.existing.push(already);
       continue;
