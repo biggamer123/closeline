@@ -135,4 +135,21 @@ function amountToReach(m, direction, target, maxAmount, now = nowSecs()) {
   return { amount: Math.ceil(hi), reaches: true };
 }
 
-module.exports = { marketState, quoteSwap, minOutput, fetchMarkets, priceAfterSwap, amountToReach };
+/**
+ * The USDC (raw) needed to receive at least `outRaw` tickets from a buy (usdcToYes / usdcToNo),
+ * fee and slippage included. Returns null if even maxIn isn't enough.
+ */
+function amountForOutput(m, direction, outRaw, maxIn, now = nowSecs()) {
+  if (outRaw <= 0) return 0;
+  if (quoteSwap(m, direction, maxIn, now).out < outRaw) return null;
+  let lo = 0;
+  let hi = maxIn;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (quoteSwap(m, direction, Math.floor(mid), now).out >= outRaw) hi = mid;
+    else lo = mid;
+  }
+  return Math.ceil(hi);
+}
+
+module.exports = { marketState, quoteSwap, minOutput, fetchMarkets, priceAfterSwap, amountToReach, amountForOutput };

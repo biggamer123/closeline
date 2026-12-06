@@ -67,6 +67,14 @@ function seedReceipts() {
   }
 }
 
+// A redeploy stops the old copy with SIGTERM. Exit cleanly so it isn't reported as a crash.
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => {
+    log(`stopping (${signal})`);
+    process.exit(0);
+  });
+}
+
 (async () => {
   const { client } = clientFor("creator");
   seedReceipts();
