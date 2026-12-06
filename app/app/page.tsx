@@ -8,6 +8,7 @@ import { useBurnerWallet } from "@/lib/useBurnerWallet";
 import { fetchTickets, groupRounds, readOnlyClient, formatLeft, type Ticket } from "@/lib/markets";
 import { Sparkline } from "./components/Sparkline";
 import { LaunchPanel } from "./components/LaunchPanel";
+import { ProtectPanel } from "./components/ProtectPanel";
 import { BOT_URL, MAX_TRADE_USD, settlementRule } from "@/lib/pricing";
 
 type Side = "above" | "below";
@@ -31,6 +32,7 @@ export default function TradePage() {
   // Token balances by mint: display amount and raw 6-decimal amount (for selling back).
   const [holdings, setHoldings] = useState<Map<string, { ui: number; raw: number }>>(new Map());
   const [focusPda, setFocusPda] = useState<string | null>(null);
+  const [view, setView] = useState<"trade" | "protect" | "launch">("trade");
   const keepLevel = useRef(false);
   const autoCollected = useRef(new Set<string>());
 
@@ -223,11 +225,31 @@ export default function TradePage() {
         Devnet only, with free test money. A ticket pays $1 if you&apos;re right, so its price is the chance.
       </p>
 
+      <nav className="mb-6 flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900">
+        {(
+          [
+            ["trade", "Trade"],
+            ["protect", "Protect"],
+            ["launch", "Launch a market"],
+          ] as const
+        ).map(([v, label]) => (
+          <button
+            key={v}
+            onClick={() => setView(v)}
+            className={`flex-1 rounded-md px-3 py-1.5 ${view === v ? "bg-white font-medium shadow-sm dark:bg-zinc-800" : "text-zinc-500"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
       {loadError && <p className="mb-4 text-sm text-red-600">Couldn&apos;t load markets: {loadError}</p>}
       {!tickets && !loadError && <p className="text-sm text-zinc-500">Loading markets…</p>}
-      {tickets && openRounds.length === 0 && <p className="text-sm text-zinc-500">No open rounds right now. The next one opens soon.</p>}
+      {view === "trade" && tickets && openRounds.length === 0 && <p className="text-sm text-zinc-500">No open rounds right now. The next one opens soon.</p>}
 
-      {round && ticket && (
+      {view === "protect" && tickets && <ProtectPanel tickets={tickets} client={wallet.client} reload={async () => { wallet.refresh(); await load(); }} onNotice={setNotice} />}
+
+      {view === "trade" && round && ticket && (
         <section className="mb-10">
           <div className="mb-4 flex flex-wrap gap-2">
             {openRounds.map((r) => (
@@ -309,15 +331,16 @@ export default function TradePage() {
         </p>
       )}
 
-      <LaunchPanel
+      {view === "launch" && <LaunchPanel
         onLaunched={async (pda, name, status, launchSide) => {
           setSide(launchSide);
+          setView("trade");
           setNotice({ kind: "ok", text: status === "exists" ? `"${name}" already exists, so here it is.` : `Your market is live: "${name}". Buy the first tickets above.` });
           await load();
           setFocusPda(pda);
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
-      />
+      />}
 
       <section>
         <h2 className="mb-3 text-lg font-medium">Your tickets</h2>
