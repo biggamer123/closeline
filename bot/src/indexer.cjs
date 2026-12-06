@@ -196,6 +196,14 @@ async function leaderboard(client, markets) {
   });
   rows.sort((a, b) => b.profit - a.profit);
 
+  // Activity per market (trades and volume by players), for the app's Trending list.
+  const activity = {};
+  for (const tr of state.trades) {
+    const a = (activity[tr.market] ??= { trades: 0, volumeUsd: 0 });
+    a.trades += 1;
+    if (tr.yes !== 0 || tr.no !== 0) a.volumeUsd = Math.round((a.volumeUsd + Math.abs(tr.usdc)) * 100) / 100;
+  }
+
   const settled = markets.filter((m) => m.resolved && !m.test).length;
   return {
     updatedAt: new Date().toISOString(),
@@ -208,6 +216,7 @@ async function leaderboard(client, markets) {
       settledMarkets: settled,
     },
     players: rows.slice(0, 100),
+    markets: activity,
   };
 }
 

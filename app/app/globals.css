@@ -1,26 +1,45 @@
 @import "tailwindcss";
 
+/* Closeline is dark-first: the "dark:" styles always apply. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0c1317;
+  --foreground: #e7eef3;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: #131c22;
+  --color-surface-2: #1a252d;
+  --color-line: #233139;
+  --color-muted: #8899a6;
+  --color-yes: #4d8dff;
+  --color-no: #ff5c63;
+  --color-up: #2fd08a;
   --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-space-grotesk);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-feature-settings: "tnum" 1;
+}
+
+.font-display {
+  font-family: var(--font-space-grotesk), var(--font-geist-sans), system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+/* Thin scrollbar for the level chips row */
+.scroll-thin::-webkit-scrollbar {
+  height: 4px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: #233139;
+  border-radius: 4px;
 }
