@@ -27,7 +27,7 @@ const MAX_PRICE_AGE_SECS = 60;
 // Keeper limits.
 const KEEPER = {
   driftPoints: 0.03, // act when a pool is more than 3 points from fair
-  maxSpendPerHourUsd: 100,
+  maxSpendPerHourUsd: 150,
   slippageBps: 100,
 };
 

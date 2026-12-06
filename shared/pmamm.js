@@ -92,4 +92,47 @@ function fetchMarkets(client, pdas) {
   return client.program.account.market.fetchMultiple(pdas);
 }
 
-module.exports = { marketState, quoteSwap, minOutput, fetchMarkets };
+// ---- Closeline additions: where a trade leaves the price, and how big a trade reaches a target ----
+
+/** The pool's YES price after a swap of amountIn (raw units), following the same curve maths. */
+function priceAfterSwap(m, direction, amountIn, now = nowSecs()) {
+  const s = marketState(m, now);
+  const L = s.lEff;
+  const clampZ = (z) => Math.max(-Z_CLAMP, Math.min(Z_CLAMP, z));
+  const usdcIn = direction === "usdcToYes" || direction === "usdcToNo";
+  const net = usdcIn ? amountIn - Math.floor((amountIn * FEE_BPS) / 10_000) : amountIn;
+  switch (direction) {
+    case "usdcToYes":
+      return capitalPhi(solveU(base, (s.y + net) / L, true));
+    case "usdcToNo":
+      return capitalPhi(solveU((v) => base(v) - v, (s.x + net) / L, false));
+    case "yesToUsdc":
+      return capitalPhi(clampZ((s.y - s.x - net) / L));
+    case "noToUsdc":
+      return capitalPhi(clampZ((s.y - s.x + net) / L));
+    default:
+      throw new Error(`priceAfterSwap: unsupported direction ${direction}`);
+  }
+}
+
+/**
+ * The smallest swap (raw units, at most maxAmount) that moves the YES price to `target`.
+ * Buying YES or selling NO raises the price; buying NO or selling YES lowers it.
+ * Returns { amount, reaches } where reaches is false if maxAmount isn't enough.
+ */
+function amountToReach(m, direction, target, maxAmount, now = nowSecs()) {
+  const raises = direction === "usdcToYes" || direction === "noToUsdc";
+  const reached = (amt) => (raises ? priceAfterSwap(m, direction, amt, now) >= target : priceAfterSwap(m, direction, amt, now) <= target);
+  if (maxAmount <= 0) return { amount: 0, reaches: false };
+  if (!reached(maxAmount)) return { amount: Math.floor(maxAmount), reaches: false };
+  let lo = 0;
+  let hi = maxAmount;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (reached(mid)) hi = mid;
+    else lo = mid;
+  }
+  return { amount: Math.ceil(hi), reaches: true };
+}
+
+module.exports = { marketState, quoteSwap, minOutput, fetchMarkets, priceAfterSwap, amountToReach };

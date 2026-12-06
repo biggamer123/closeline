@@ -4,6 +4,7 @@
 //   every 20 s   sample prices for open settlement windows, settle anything past its deadline
 //   every 10 min open the next daily round (SOL, and SPY on weekdays) once today's has closed
 //   every 2 min  record each open market's chance (for the app's charts)
+//   every 60 s   keeper: trade pools that drift more than 3 points from fair back toward fair
 //   web          receipts, history and launch-your-own (see src/web.cjs; when PORT is set)
 // Locally:  caffeinate -i node bot/scripts/run-bot.cjs   (caffeinate keeps the Mac awake)
 // Server:   node bot/scripts/run-bot.cjs  with CREATOR_SECRET_KEY, DATA_DIR and PORT set
@@ -17,11 +18,13 @@ const { planRound, openMarkets, roundName } = require("../src/rounds.cjs");
 const { listMarkets } = require("../src/chain.cjs");
 const { startWeb } = require("../src/web.cjs");
 const history = require("../src/history.cjs");
+const { keeperTick } = require("../src/keeper.cjs");
 const { DATA_DIR, PORT } = require("../src/config.cjs");
 
 const TICK_MS = 20_000;
 const LIST_REFRESH_MS = 60_000;
 const DAILY_CHECK_MS = 10 * 60_000;
+const KEEPER_MS = 60_000;
 const DAILY_ASSETS = S.ASSETS.filter((a) => a.rounds.includes("daily"));
 
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19).replace("T", " "), ...a);
@@ -111,6 +114,35 @@ function seedReceipts() {
   };
   await tick();
   setInterval(tick, TICK_MS);
+
+  // The keeper runs on its own loop so a slow trade never delays sampling or settlement.
+  // It needs the keeper wallet; without it (e.g. KEEPER_SECRET_KEY unset) it stays off.
+  let keeperClient = null;
+  try {
+    keeperClient = clientFor("keeper").client;
+  } catch (e) {
+    log(`keeper: off (${e.message})`);
+  }
+  if (keeperClient && process.env.KEEPER_OFF !== "1") {
+    let keeperBusy = false;
+    const keep = async () => {
+      if (keeperBusy) return;
+      keeperBusy = true;
+      try {
+        await Promise.race([
+          keeperTick(keeperClient, markets, log),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("keeper run took over 5 minutes")), 300_000)),
+        ]);
+      } catch (e) {
+        log(`keeper error: ${e.message || e}`);
+      } finally {
+        keeperBusy = false;
+      }
+    };
+    log("keeper: on");
+    setTimeout(keep, 15_000);
+    setInterval(keep, KEEPER_MS);
+  }
 })().catch((e) => {
   console.error(e);
   process.exit(1);

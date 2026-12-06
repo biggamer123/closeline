@@ -20,7 +20,8 @@ async function hermesLatest(feedIds) {
   const out = {};
   for (const p of body.parsed || []) {
     const scale = 10 ** p.price.expo;
-    out[p.id] = { price: Number(p.price.price) * scale, conf: Number(p.price.conf) * scale, publishTime: p.price.publish_time };
+    const emaScale = p.ema_price ? 10 ** p.ema_price.expo : 0;
+    out[p.id] = { price: Number(p.price.price) * scale, conf: Number(p.price.conf) * scale, publishTime: p.price.publish_time, emaPrice: p.ema_price ? Number(p.ema_price.price) * emaScale : undefined };
   }
   return out;
 }
