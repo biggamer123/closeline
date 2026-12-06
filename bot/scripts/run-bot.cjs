@@ -4,6 +4,7 @@
 //   every 20 s   sample prices for open settlement windows, settle anything past its deadline
 //   every 10 min open the next daily round (SOL, and SPY on weekdays) once today's has closed
 //   every 2 min  record each open market's chance (for the app's charts)
+//   every 5 min  index trades from the chain, rebuild the leaderboard and traction numbers
 //   every 60 s   keeper: trade pools that drift more than 3 points from fair back toward fair
 //   web          receipts, history and launch-your-own (see src/web.cjs; when PORT is set)
 // Locally:  caffeinate -i node bot/scripts/run-bot.cjs   (caffeinate keeps the Mac awake)
@@ -19,12 +20,15 @@ const { listMarkets } = require("../src/chain.cjs");
 const { startWeb } = require("../src/web.cjs");
 const history = require("../src/history.cjs");
 const { keeperTick } = require("../src/keeper.cjs");
+const { indexTick, leaderboard } = require("../src/indexer.cjs");
+const { devnet } = require("../src/client.cjs");
 const { DATA_DIR, PORT } = require("../src/config.cjs");
 
 const TICK_MS = 20_000;
 const LIST_REFRESH_MS = 60_000;
 const DAILY_CHECK_MS = 10 * 60_000;
 const KEEPER_MS = 60_000;
+const INDEX_MS = 5 * 60_000;
 const DAILY_ASSETS = S.ASSETS.filter((a) => a.rounds.includes("daily"));
 
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19).replace("T", " "), ...a);
@@ -86,6 +90,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
       return lastTickOk;
     },
     unresolvedCount: () => unresolved(markets).length,
+    leaderboard: null,
     refresh: () => refreshList(client, true),
   };
   if (PORT) startWeb({ port: PORT, state, client, log });
@@ -122,6 +127,23 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
   };
   await tick();
   setInterval(tick, TICK_MS);
+
+  // Trade index and leaderboard, on their own slow loop.
+  let indexBusy = false;
+  const reindex = async () => {
+    if (indexBusy) return;
+    indexBusy = true;
+    try {
+      await indexTick(devnet(), client, markets, log);
+      state.leaderboard = await leaderboard(client, markets);
+    } catch (e) {
+      log(`index error: ${e.message || e}`);
+    } finally {
+      indexBusy = false;
+    }
+  };
+  setTimeout(reindex, 30_000);
+  setInterval(reindex, INDEX_MS);
 
   // The keeper runs on its own loop so a slow trade never delays sampling or settlement.
   // It needs the keeper wallet; without it (e.g. KEEPER_SECRET_KEY unset) it stays off.

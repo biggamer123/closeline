@@ -9,6 +9,7 @@ import { fetchTickets, groupRounds, readOnlyClient, formatLeft, type Ticket } fr
 import { Sparkline } from "./components/Sparkline";
 import { LaunchPanel } from "./components/LaunchPanel";
 import { ProtectPanel } from "./components/ProtectPanel";
+import { LeaderboardPanel } from "./components/LeaderboardPanel";
 import { BOT_URL, MAX_TRADE_USD, settlementRule } from "@/lib/pricing";
 
 type Side = "above" | "below";
@@ -32,7 +33,7 @@ export default function TradePage() {
   // Token balances by mint: display amount and raw 6-decimal amount (for selling back).
   const [holdings, setHoldings] = useState<Map<string, { ui: number; raw: number }>>(new Map());
   const [focusPda, setFocusPda] = useState<string | null>(null);
-  const [view, setView] = useState<"trade" | "protect" | "launch">("trade");
+  const [view, setView] = useState<"trade" | "protect" | "launch" | "leaders">("trade");
   const keepLevel = useRef(false);
   const autoCollected = useRef(new Set<string>());
 
@@ -231,6 +232,7 @@ export default function TradePage() {
             ["trade", "Trade"],
             ["protect", "Protect"],
             ["launch", "Launch a market"],
+            ["leaders", "Leaderboard"],
           ] as const
         ).map(([v, label]) => (
           <button
@@ -246,6 +248,8 @@ export default function TradePage() {
       {loadError && <p className="mb-4 text-sm text-red-600">Couldn&apos;t load markets: {loadError}</p>}
       {!tickets && !loadError && <p className="text-sm text-zinc-500">Loading markets…</p>}
       {view === "trade" && tickets && openRounds.length === 0 && <p className="text-sm text-zinc-500">No open rounds right now. The next one opens soon.</p>}
+
+      {view === "leaders" && <LeaderboardPanel me={wallet.publicKey?.toBase58() ?? null} />}
 
       {view === "protect" && tickets && <ProtectPanel tickets={tickets} client={wallet.client} reload={async () => { wallet.refresh(); await load(); }} onNotice={setNotice} />}
 
@@ -360,6 +364,18 @@ export default function TradePage() {
                     <button onClick={() => collect(t)} disabled={busy} className="rounded-md bg-green-600 px-2 py-1 text-xs text-white">
                       Collect
                     </button>
+                  )}
+                  {won && (
+                    <a
+                      className="rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={`https://x.com/intent/post?text=${encodeURIComponent(
+                        `I called ${t.short} ${s === "above" ? "≥" : "<"} ${t.level} on Closeline and it paid $1 a ticket. Pick a price, see the chance, never lose more than you pay: ${typeof window !== "undefined" ? window.location.origin : ""}`,
+                      )}`}
+                    >
+                      Share
+                    </a>
                   )}
                   {!t.resolved && t.secondsLeft > 0 && (
                     <button onClick={() => cashOut(t, s, raw)} disabled={busy} className="rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700">

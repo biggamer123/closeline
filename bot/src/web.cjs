@@ -5,6 +5,7 @@
 //   GET  /receipts               every settlement receipt (without the raw samples)
 //   GET  /receipts/<marketId>    one receipt with its samples
 //   GET  /history/<marketPda>    the market's chance over time
+//   GET  /leaderboard            profit per wallet and traction numbers (rebuilt every 5 min)
 //   GET  /launch/preview?asset=[&deadlineMs=]  price, volatility, deadlines and level limits
 //                                (deadlineMs checks a custom whole-hour deadline)
 //   POST /launch                 { asset, level, deadlineMs } → opens that market
@@ -66,6 +67,10 @@ function startWeb({ port, state, client, log }) {
           const file = path.join(receiptsDir, `${m[1]}.json`);
           if (!fs.existsSync(file)) return send(res, 404, { error: "not found" });
           return send(res, 200, JSON.parse(fs.readFileSync(file, "utf8")));
+        }
+
+        if (url.pathname === "/leaderboard") {
+          return send(res, 200, state.leaderboard || { updatedAt: null, stats: null, players: [], note: "The first count is still running. Try again in a few minutes." });
         }
 
         m = /^\/history\/([1-9A-HJ-NP-Za-km-z]{32,44})$/.exec(url.pathname);
