@@ -8,6 +8,7 @@ export type Asset = {
   tier: string;
   pyth?: { symbol: string };
   jupiter?: { mint: string };
+  kraken?: { pair: string };
   vol?: { history?: { kind: string; pair?: string } };
 };
 
@@ -35,8 +36,11 @@ export const ASSETS = S.ASSETS;
 export function settlementRule(assetId: string, level: number, tradingEndsMs: number, deadlineLabel: string) {
   const a = S.getAsset(assetId);
   const windowMins = S.TIERS[a.tier].windowMins;
-  const source = a.pyth ? `Pyth ${a.pyth.symbol}` : "Jupiter's price API";
-  const backup = a.vol?.history?.kind === "kraken" ? `Kraken ${a.vol.history.pair} 1-minute closes` : null;
+  // The on-chain end time can be a few seconds off the planned minute (the chain's clock); show the minute.
+  tradingEndsMs = Math.round(tradingEndsMs / 60_000) * 60_000;
+  const source = a.pyth && a.kraken ? `Pyth ${a.pyth.symbol} (or Kraken ${a.kraken.pair} while Pyth's free feed is stale)` : a.pyth ? `Pyth ${a.pyth.symbol}` : "Jupiter's price API";
+  const krakenPair = a.vol?.history?.kind === "kraken" ? a.vol.history.pair : a.kraken?.pair;
+  const backup = krakenPair ? `Kraken ${krakenPair} 1-minute closes` : null;
   return {
     stops: nyLabel(tradingEndsMs),
     text:

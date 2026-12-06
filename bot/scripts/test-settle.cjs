@@ -1,16 +1,19 @@
 "use strict";
 
-// Opens one short SOL market (about 7.5 min of trading, then a 2-minute window) so the
+// Opens one short market (about 7.5 min of trading, then a 2-minute window) so the
 // running bot's sampler and settler can be checked end to end before a real deadline.
+//   node bot/scripts/test-settle.cjs [--asset BTC]   (default SOL)
 
 const S = require("@closeline/shared");
-const { readPrices } = require("../src/feeds/pyth-onchain.cjs");
+const { latestPrices } = require("../src/feeds/prices.cjs");
 const { openMarkets } = require("../src/rounds.cjs");
 const { clientFor } = require("../src/client.cjs");
 
 (async () => {
-  const asset = S.getAsset("SOL");
-  const [p] = await readPrices([asset.pyth.feedId]);
+  const i = process.argv.indexOf("--asset");
+  const asset = S.getAsset(i > -1 ? process.argv[i + 1].toUpperCase() : "SOL");
+  const p = (await latestPrices([asset]))[asset.id];
+  if (p.error) throw new Error(`${asset.id}: ${p.error}`);
   const now = Date.now();
   const marketEndMs = now + 450_000;
   const deadlineMs = marketEndMs + 120_000;
@@ -33,7 +36,7 @@ const { clientFor } = require("../src/client.cjs");
     windowMins: 2,
     poolUsd: 20,
     priceAtPlan: p.price,
-    priceVia: "pyth-onchain",
+    priceVia: p.via,
     sigma,
     sigmaSource: "fallback",
     stepPct: 0,

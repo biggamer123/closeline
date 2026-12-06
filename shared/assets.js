@@ -45,6 +45,8 @@ const ASSETS = [
     type: "crypto",
     tier: "A",
     pyth: { feedId: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43", symbol: "Crypto.BTC/USD" },
+    // Used while the free Pyth account is stale and no Pyth API key is set.
+    kraken: { pair: "XBTUSD" },
     vol: { source: "deribit-dvol", currency: "BTC", fallback: 0.5 },
     gridStepPct: 2.5,
     rounds: ["weekly"],
@@ -69,6 +71,7 @@ const ASSETS = [
     type: "fx",
     tier: "A",
     pyth: { feedId: "a995d00bb36a63cef7fd2c287dc105fc8f3d93779f062f09551b0af3e81ec30b", symbol: "FX.EUR/USD" },
+    kraken: { pair: "EURUSD" },
     vol: { source: "realized", history: { kind: "fred", series: "DEXUSEU" }, fallback: 0.07 },
     gridStepPct: 0.5,
     rounds: ["weekly"],

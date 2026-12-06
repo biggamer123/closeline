@@ -12,6 +12,7 @@ import { CATEGORIES, categoryOf, countdown, shortDeadline, type Category } from 
 import { LaunchPanel } from "./components/LaunchPanel";
 import { ProtectPanel } from "./components/ProtectPanel";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
+import { ReceiptsPanel } from "./components/ReceiptsPanel";
 import { BOT_URL, MAX_TRADE_USD, settlementRule } from "@/lib/pricing";
 
 type Side = "above" | "below";
@@ -35,7 +36,7 @@ export default function TradePage() {
   // Token balances by mint: display amount and raw 6-decimal amount (for selling back).
   const [holdings, setHoldings] = useState<Map<string, { ui: number; raw: number }>>(new Map());
   const [focusPda, setFocusPda] = useState<string | null>(null);
-  const [view, setView] = useState<"trade" | "protect" | "launch" | "leaders">("trade");
+  const [view, setView] = useState<"trade" | "protect" | "launch" | "leaders" | "receipts">("trade");
   const keepLevel = useRef(false);
   const autoCollected = useRef(new Set<string>());
 
@@ -284,6 +285,7 @@ export default function TradePage() {
                 ["protect", "Protect"],
                 ["launch", "Launch"],
                 ["leaders", "Leaderboard"],
+                ["receipts", "Receipts"],
               ] as const
             ).map(([v, label]) => (
               <button
@@ -321,6 +323,7 @@ export default function TradePage() {
               ["protect", "Protect"],
               ["launch", "Launch"],
               ["leaders", "Leaderboard"],
+              ["receipts", "Receipts"],
             ] as const
           ).map(([v, label]) => (
             <button key={v} onClick={() => setView(v)} className={`rounded-full px-3 py-1 text-sm ${view === v ? "bg-surface-2" : "text-muted"}`}>
@@ -558,6 +561,12 @@ export default function TradePage() {
           </>
         )}
 
+        {view === "receipts" && (
+          <div className="rounded-3xl border border-line bg-surface p-5 sm:p-6">
+            <ReceiptsPanel connection={wallet.connection} reader={reader} />
+          </div>
+        )}
+
         {view === "leaders" && (
           <div className="rounded-3xl border border-line bg-surface p-5 sm:p-6">
             <LeaderboardPanel me={wallet.publicKey?.toBase58() ?? null} />
@@ -641,7 +650,7 @@ export default function TradePage() {
         </section>
 
         <footer className="mt-12 border-t border-line pt-4 text-xs text-muted">
-          Unaudited hackathon prototype on Solana devnet, using test money only. Built on the pm-AMM, with prices from Pyth (and Jupiter for pre-IPO tokens).{" "}
+          Unaudited hackathon prototype on Solana devnet, using test money only. Built on the pm-AMM, with prices from Pyth (Kraken for BTC and EUR/USD while their free Pyth feeds are stale, Jupiter for pre-IPO tokens).{" "}
           <a className="underline" href={`${BOT_URL}/receipts`} target="_blank" rel="noreferrer">
             Settlement receipts
           </a>

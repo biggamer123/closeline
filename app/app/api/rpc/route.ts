@@ -22,6 +22,7 @@ const ALLOWED = new Set([
   "getFeeForMessage",
   "getRecentPrioritizationFees",
   "getSignatureStatuses",
+  "getTransaction",
   "simulateTransaction",
   "sendTransaction",
 ]);

@@ -6,7 +6,8 @@
   "main": "index.js",
   "exports": {
     ".": "./index.js",
-    "./pmamm": "./pmamm.js"
+    "./pmamm": "./pmamm.js",
+    "./verify": "./verify.js"
   },
   "peerDependencies": {
     "@pm-amm/sdk": "^0.2.0"

@@ -5,7 +5,8 @@
 // it averages them, resolves every level of that asset and deadline, collects what the pool
 // owes the creator, and writes a public receipt.
 
-const { PublicKey } = require("@solana/web3.js");
+const { PublicKey, Transaction, TransactionInstruction } = require("@solana/web3.js");
+const { MEMO_PROGRAM_ID, receiptHash, memoText } = require("@closeline/shared/verify");
 const S = require("@closeline/shared");
 const store = require("./store.cjs");
 const { latestPrices } = require("./feeds/prices.cjs");
@@ -60,9 +61,23 @@ async function sampleTick(markets, now, log) {
       log(`${g.asset}: sample rejected (${ok.reason})`);
       continue;
     }
-    if (store.appendSample(g.key, { price: p.price, conf: p.conf, publishTime: p.publishTime, at: now, via: p.via })) stored++;
+    // Pyth samples carry their on-chain source (price account and posted slot) for checking later.
+    const sample = { price: p.price, conf: p.conf, publishTime: p.publishTime, at: now, via: p.via };
+    if (p.account) sample.account = p.account;
+    if (p.postedSlot) sample.slot = p.postedSlot;
+    if (store.appendSample(g.key, sample)) stored++;
   }
   return stored;
+}
+
+/**
+ * Resolve a market and, in the same transaction, write the receipt's fingerprint on-chain
+ * (Memo program), so the published receipt can be checked against what was decided at the time.
+ */
+async function resolveWithStamp(client, pda, side, memo) {
+  const resolveIx = await client.ix.resolveMarket({ signer: client.walletPubkey(), market: pda, side });
+  const memoIx = new TransactionInstruction({ programId: new PublicKey(MEMO_PROGRAM_ID), keys: [], data: Buffer.from(memo, "utf8") });
+  return client.provider.sendAndConfirm(new Transaction().add(memoIx, resolveIx));
 }
 
 /** Settle every group whose deadline has passed. */
@@ -71,7 +86,10 @@ async function settleTick(client, markets, now, log) {
   for (const g of due) {
     const a = S.getAsset(g.asset);
     let samples = store.readSamples(g.key).filter((s) => s.at >= g.windowStartMs && s.at <= g.deadlineMs + 5_000);
-    let source = a.pyth ? `Pyth ${a.pyth.symbol}` : "Jupiter Price API";
+    // Name the sources the samples actually came from (Pyth on-chain, Pyth Hermes, Kraken or Jupiter).
+    // Each sample also keeps its own `via` in the receipt, so a mixed window is visible line by line.
+    const sourceName = (via) => (via?.startsWith("kraken") ? `Kraken ${a.kraken?.pair} ticker` : via === "jupiter" ? "Jupiter Price API" : a.pyth ? `Pyth ${a.pyth.symbol}` : "Jupiter Price API");
+    let source = [...new Set((samples.length ? samples : [{}]).map((x) => sourceName(x.via)))].join(" + ");
     let usedBackup = false;
     const expected = ((g.windowMins || 15) * 60) / EXPECTED_UPDATE_SECS;
     const needed = Math.max(3, Math.floor(expected / 4));
@@ -101,9 +119,25 @@ async function settleTick(client, markets, now, log) {
     for (const m of g.markets) {
       const pda = new PublicKey(m.marketPda);
       const side = average >= m.level ? "yes" : "no";
+      // Everything decided before the settlement transaction; its fingerprint goes on-chain.
+      const core = {
+        marketId: String(m.marketId),
+        marketPda: m.marketPda,
+        name: m.name,
+        asset: m.asset,
+        level: m.level,
+        deadline: new Date(g.deadlineMs).toISOString(),
+        window: { start: new Date(g.windowStartMs).toISOString(), end: new Date(g.deadlineMs).toISOString(), minutes: g.windowMins },
+        source,
+        samples,
+        average,
+        result: side,
+      };
+      const hash = await receiptHash(core);
+      const memo = memoText(core, hash);
       let resolveTx;
       try {
-        resolveTx = await client.send.resolveMarket(pda, side);
+        resolveTx = await resolveWithStamp(client, pda, side, memo);
       } catch (e) {
         const msg = explain(e);
         if (!/AlreadyResolved/i.test(msg)) {
@@ -115,23 +149,16 @@ async function settleTick(client, markets, now, log) {
       const residuals = await client.send.claimLpResiduals(pda).catch((e) => `failed: ${explain(e)}`);
       const winnings = await client.send.claimWinnings(pda).catch((e) => `failed: ${explain(e)}`);
       const receipt = {
-        marketId: m.marketId,
-        marketPda: m.marketPda,
-        name: m.name,
-        asset: m.asset,
+        version: 2,
+        ...core,
         round: m.round,
-        level: m.level,
-        deadline: new Date(g.deadlineMs).toISOString(),
-        window: { start: new Date(g.windowStartMs).toISOString(), end: new Date(g.deadlineMs).toISOString(), minutes: g.windowMins },
         sampleCount: samples.length,
-        average,
         widestConfidence: Math.max(...samples.map((s) => s.conf || 0)),
-        source,
         usedBackup,
-        result: side,
+        hash,
+        memo,
         resolveTx,
         creatorClaims: { residuals, winnings },
-        samples,
         settledAt: new Date().toISOString(),
       };
       store.saveReceipt(m.marketId, receipt);

@@ -6,9 +6,13 @@
 
 const TIMEOUT_MS = 15_000;
 
+function krakenPair(asset) {
+  return asset.vol?.history?.kind === "kraken" ? asset.vol.history.pair : asset.kraken?.pair || null;
+}
+
 /** 1-minute closes inside [startMs, endMs], or null if the asset has no backup source. */
 async function backupWindowSamples(asset, startMs, endMs) {
-  const pair = asset.vol?.history?.kind === "kraken" ? asset.vol.history.pair : null;
+  const pair = krakenPair(asset);
   if (!pair) return null;
   // Start a minute early so the candle already open when the window starts is included.
   const since = Math.floor((startMs - 60_000) / 1000);
@@ -26,7 +30,8 @@ async function backupWindowSamples(asset, startMs, endMs) {
 }
 
 function backupLabel(asset) {
-  return asset.vol?.history?.kind === "kraken" ? `Kraken ${asset.vol.history.pair} 1-minute closes` : null;
+  const pair = krakenPair(asset);
+  return pair ? `Kraken ${pair} 1-minute closes` : null;
 }
 
 module.exports = { backupWindowSamples, backupLabel };

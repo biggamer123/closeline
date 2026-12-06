@@ -34,8 +34,13 @@ function decodePriceUpdate(data) {
   o += 8;
   o += 8; // prev publish time
   const emaPrice = data.readBigInt64LE(o);
+  o += 8;
+  o += 8; // ema conf
+  // The Solana slot this price was posted in: lets anyone find the update on-chain.
+  const postedSlot = data.length >= o + 8 ? Number(data.readBigUInt64LE(o)) : null;
   const scale = 10 ** exponent;
   return {
+    postedSlot,
     feedId,
     price: Number(price) * scale,
     conf: Number(conf) * scale,

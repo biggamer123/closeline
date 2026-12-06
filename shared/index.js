@@ -6,4 +6,5 @@ module.exports = {
   ...require("./schedule"),
   ...require("./assets"),
   ...require("./pricing"),
+  ...require("./verify"),
 };
