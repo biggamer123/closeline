@@ -7,6 +7,7 @@ export type Asset = {
   short: string;
   tier: string;
   pyth?: { symbol: string };
+  pythPro?: { id: number; symbol: string };
   jupiter?: { mint: string };
   kraken?: { pair: string };
   vol?: { history?: { kind: string; pair?: string } };
@@ -32,13 +33,21 @@ export const nyLabel = S.nyLabel;
 export const getAsset = S.getAsset;
 export const ASSETS = S.ASSETS;
 
+/** Where an asset's prices come from, in the order the bot tries them. */
+export function priceSource(a: Asset) {
+  const pyth = a.pyth?.symbol || a.pythPro?.symbol;
+  if (!pyth) return `Jupiter's price for the ${a.short} token on Solana`;
+  const fallback = a.kraken ? ` (Kraken ${a.kraken.pair} if Pyth has no fresh price)` : "";
+  return `Pyth ${pyth}${fallback}`;
+}
+
 /** The exact rule a market settles by, in plain words. */
 export function settlementRule(assetId: string, level: number, tradingEndsMs: number, deadlineLabel: string) {
   const a = S.getAsset(assetId);
   const windowMins = S.TIERS[a.tier].windowMins;
   // The on-chain end time can be a few seconds off the planned minute (the chain's clock); show the minute.
   tradingEndsMs = Math.round(tradingEndsMs / 60_000) * 60_000;
-  const source = a.pyth && a.kraken ? `Pyth ${a.pyth.symbol} (or Kraken ${a.kraken.pair} while Pyth's free feed is stale)` : a.pyth ? `Pyth ${a.pyth.symbol}` : "Jupiter's price API";
+  const source = priceSource(a);
   const krakenPair = a.vol?.history?.kind === "kraken" ? a.vol.history.pair : a.kraken?.pair;
   const backup = krakenPair ? `Kraken ${krakenPair} 1-minute closes` : null;
   return {

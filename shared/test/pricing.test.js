@@ -160,7 +160,7 @@ test("New York schedule", () => {
 
 test("price feeds are open when they should be", () => {
   const sol = S.getAsset("SOL");
-  const spy = S.getAsset("SPY");
+  const spy = S.getAsset("VOO");
   const gold = S.getAsset("XAU");
   const sat = Date.UTC(2026, 11, 5, 15, 0); // Saturday 10 AM New York
   const monMorning = Date.UTC(2026, 11, 7, 15, 0); // Monday 10 AM New York
@@ -174,7 +174,7 @@ test("price feeds are open when they should be", () => {
 });
 
 test("volatility is raised while the home market is shut", () => {
-  const spy = S.getAsset("SPY");
+  const spy = S.getAsset("VOO");
   const sol = S.getAsset("SOL");
   const saturday = Date.UTC(2026, 11, 5, 15, 0);
   const monday = Date.UTC(2026, 11, 7, 15, 0);

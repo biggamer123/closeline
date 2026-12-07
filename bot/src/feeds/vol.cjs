@@ -1,7 +1,7 @@
 "use strict";
 
 // Starting volatility for each asset, from free public sources:
-//   FRED      VIX (SPY) and GVZ (gold) implied volatility, and EUR/USD daily closes
+//   FRED      VIX (S&P 500) and GVZ (gold) implied volatility, and EUR/USD daily closes
 //   Deribit   DVOL for BTC
 //   Kraken    daily closes for SOL and JUP (realized volatility)
 //   CoinGecko daily prices for the OpenAI pre-IPO token

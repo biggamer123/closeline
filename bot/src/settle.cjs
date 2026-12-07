@@ -9,7 +9,7 @@ const { PublicKey, Transaction, TransactionInstruction } = require("@solana/web3
 const { MEMO_PROGRAM_ID, receiptHash, memoText } = require("@closeline/shared/verify");
 const S = require("@closeline/shared");
 const store = require("./store.cjs");
-const { latestPrices } = require("./feeds/prices.cjs");
+const { latestPrices, sourceName } = require("./feeds/prices.cjs");
 const { explain } = require("./client.cjs");
 const { backupWindowSamples, backupLabel } = require("./feeds/backup.cjs");
 
@@ -88,8 +88,7 @@ async function settleTick(client, markets, now, log) {
     let samples = store.readSamples(g.key).filter((s) => s.at >= g.windowStartMs && s.at <= g.deadlineMs + 5_000);
     // Name the sources the samples actually came from (Pyth on-chain, Pyth Hermes, Kraken or Jupiter).
     // Each sample also keeps its own `via` in the receipt, so a mixed window is visible line by line.
-    const sourceName = (via) => (via?.startsWith("kraken") ? `Kraken ${a.kraken?.pair} ticker` : via === "jupiter" ? "Jupiter Price API" : a.pyth ? `Pyth ${a.pyth.symbol}` : "Jupiter Price API");
-    let source = [...new Set((samples.length ? samples : [{}]).map((x) => sourceName(x.via)))].join(" + ");
+    let source = [...new Set((samples.length ? samples : [{}]).map((x) => sourceName(a, x.via)))].join(" + ");
     let usedBackup = false;
     const expected = ((g.windowMins || 15) * 60) / EXPECTED_UPDATE_SECS;
     const needed = Math.max(3, Math.floor(expected / 4));

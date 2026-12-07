@@ -2,7 +2,7 @@
 
 // The always-on bot:
 //   every 20 s   sample prices for open settlement windows, settle anything past its deadline
-//   every 10 min open the next daily round (SOL, and SPY on weekdays) once today's has closed
+//   every 10 min open the next daily round (SOL) once today's has closed
 //   every 2 min  record each open market's chance (for the app's charts)
 //   every 5 min  index trades from the chain, rebuild the leaderboard and traction numbers
 //   every 60 s   keeper: trade pools that drift more than 3 points from fair back toward fair

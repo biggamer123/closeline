@@ -19,7 +19,7 @@ const ASSET_WORDS: [string, string[]][] = [
   ["JUP", ["jup", "jupiter"]],
   ["XAU", ["gold", "xau"]],
   ["EURUSD", ["eur/usd", "eurusd", "euro"]],
-  ["SPY", ["spy", "s&p 500", "s&p500", "s&p", "sp500"]],
+  ["VOO", ["voo", "s&p 500", "s&p500", "s&p", "sp500", "spy"]],
   ["NVDAX", ["nvdax", "nvda", "nvidia"]],
   ["OPENAI", ["openai", "open ai"]],
 ];
@@ -79,7 +79,7 @@ export function parseMarket(text: string): Parsed {
   else if (/\bmonday\b/.test(t)) out.deadlineKind = "monday";
   else if (/\btomorrow\b/.test(t)) out.hours = 24;
 
-  if (!out.assetId) out.missing.push("an asset (SOL, BTC, JUP, gold, EUR/USD, SPY, NVDAx or OpenAI)");
+  if (!out.assetId) out.missing.push("an asset (SOL, BTC, JUP, gold, EUR/USD, VOO, NVDAx or OpenAI)");
   if (!out.mode) out.missing.push('a condition ("rises 5%", "falls 3%", "above 60" or "below 50")');
   if (out.hours == null && !out.deadlineKind) out.missing.push('a time ("in 6 hours", "today", "by Friday")');
   return out;

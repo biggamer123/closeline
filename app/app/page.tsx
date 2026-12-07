@@ -650,7 +650,7 @@ export default function TradePage() {
         </section>
 
         <footer className="mt-12 border-t border-line pt-4 text-xs text-muted">
-          Unaudited hackathon prototype on Solana devnet, using test money only. Built on the pm-AMM, with prices from Pyth (Kraken for BTC and EUR/USD while their free Pyth feeds are stale, Jupiter for pre-IPO tokens).{" "}
+          Unaudited hackathon prototype on Solana devnet, using test money only. Built on the pm-AMM, with prices from Pyth (Kraken as a backup for BTC and EUR/USD, Jupiter for tokenized NVDAx and OpenAI).{" "}
           <a className="underline" href={`${BOT_URL}/receipts`} target="_blank" rel="noreferrer">
             Settlement receipts
           </a>

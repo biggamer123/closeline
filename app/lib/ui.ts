@@ -29,7 +29,7 @@ export const BADGE: Record<string, { text: string; bg: string; fg: string }> = {
   JUP: { text: "JUP", bg: "#0d3330", fg: "#5ee0c8" },
   XAU: { text: "Au", bg: "#3a3108", fg: "#f2cf55" },
   EURUSD: { text: "€$", bg: "#0e2a44", fg: "#7cc0ff" },
-  SPY: { text: "SPY", bg: "#102a1c", fg: "#6fdc95" },
+  VOO: { text: "VOO", bg: "#102a1c", fg: "#6fdc95" },
   NVDAX: { text: "NV", bg: "#18300d", fg: "#9be35a" },
   OPENAI: { text: "AI", bg: "#262b31", fg: "#e7eef3" },
 };
