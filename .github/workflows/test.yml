@@ -1,0 +1,21 @@
+# Runs on every push and pull request: the unit tests (pricing, schedule, safeguards, and the
+# pm-AMM quote maths checked against the official SDK) and a production build of the app.
+# The devnet end-to-end test (npm run e2e) needs funded wallets, so it runs by hand.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build -w @closeline/app
