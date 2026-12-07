@@ -1,100 +1,210 @@
 # Closeline
 
-**Binary options without the broker.** Yes/no price tickets on crypto, stocks, gold, FX and pre-IPO tokens, built on the [pm-AMM](https://predict-pm-amm.dev/) on Solana devnet.
+[![tests](https://github.com/biggamer123/closeline/actions/workflows/test.yml/badge.svg)](https://github.com/biggamer123/closeline/actions/workflows/test.yml)
 
-A ticket pays $1 if the price ends at or above (or below) a level, so its price is the chance and the most you can lose is what you paid. Every result is the average of a public price feed over a window, stamped on Solana with a receipt anyone can re-check.
+**Binary options without the broker.** Yes-or-no price tickets on crypto, stocks, gold, FX and pre-IPO tokens, traded against [pm-AMM](https://predict-pm-amm.dev/) pools on Solana, settled on an averaged public price, with a receipt anyone can check against the chain.
 
-- **Live app:** https://closeline-nine.vercel.app
-- **Settlement receipts (bot API):** https://closeline-bot-production.up.railway.app/receipts
+| | |
+|---|---|
+| **Try it** | https://closeline-nine.vercel.app (Solana devnet, test money, no sign-up) |
+| **Settlement receipts** | https://closeline-bot-production.up.railway.app/receipts |
+| **Videos** | Pitch and technical walkthrough: links added on 8 December |
+| **Built for** | Solana Foundation "Perps and Prediction Markets" hackathon, 2–8 December 2026 |
 
 > Devnet and test USDC only. Nothing here is real money. Unaudited hackathon prototype.
+
+---
+
+## In 30 seconds
+
+- **A ticket asks one question:** "Will Bitcoin be at or above $50,000 on Friday at 4 PM New York time?" A YES ticket pays **$1** if yes, a NO ticket pays **$1** if no.
+- **The price is the chance.** A 30¢ YES ticket means the market gives it about 30%. **The most you can lose is what you paid.** No margin, no liquidation.
+- **No broker on the other side.** You trade with a pool on Solana that holds every dollar. Each winning ticket is backed by a dollar locked in that pool.
+- **Nobody picks the result.** It is the *average* price over 15–60 minutes after trading stops, so one last-second trade can't swing it. The bot writes a fingerprint of the full receipt into the same Solana transaction that settles the market. **Verify** re-checks everything against the chain, in your browser.
 
 ## What you can do
 
 | Tab | What it does |
 |---|---|
-| **Markets** | Buy YES or NO tickets on a price level by a deadline. Cash out early at the current price; winnings are collected automatically. |
-| **Protect** | Insure something you hold against a drop (buy the "below" ticket), or earn by selling that protection. |
-| **Launch** | Open your own market: pick an asset, a level (or "rises X%" / "falls X%") and a deadline up to 7 days away, or type it as a sentence. The bot opens it at the fair chance and settles it, so the launcher can't pick the result. |
-| **Leaderboard** | Profit per player, indexed from on-chain trades. |
-| **Receipts** | Every settled market with its prices. **Verify** checks the result against Solana in your browser. |
+| **Markets** | Pick an asset and a level, buy YES or NO with test USDC, cash out early at the current price. Winnings are collected automatically. |
+| **Protect** | Insure something you hold against a drop: "below" tickets on levels under today's price pay out if it falls, like a simple put. |
+| **Launch** | Open your own market: pick an asset, a level (or "rises X%" / "falls X%") and a deadline up to 7 days away, or type it as a sentence ("SOL above 60 by Friday"). The bot opens it at the fair chance and settles it, so the launcher can't pick the result. |
+| **Leaderboard** | Profit per player, built from on-chain trades. The bot's own wallets are left out. |
+| **Receipts** | Every settled market with all its prices. **Verify** checks the result against Solana. |
 
-## How a market works
-
-1. The bot opens a pm-AMM market at the **fair chance** (below) with a starting pool.
-2. Traders buy YES or NO from the pool. A **keeper** trades small amounts when a pool drifts more than 3 points from the fair chance, so prices stay honest.
-3. Trading stops before the deadline. The bot then samples the price every 20 seconds over a **15, 30 or 60 minute window** (by asset tier) and averages it, so one trade at the last second can't decide the result.
-4. The bot resolves the market and, **in the same transaction**, writes a memo:
-   `closeline:v2 m=<market> lvl=<level> avg=<average> n=<samples> r=<YES|NO> h=<sha256 of the receipt>`
-5. Winners redeem $1 per ticket from the market's vault; the pool's leftovers go back to the creator.
-
-### Checking a result yourself
-
-The receipt lists every price sample. `shared/verify.js` re-checks it against the chain: the stamp is in the settlement transaction, the receipt's SHA-256 matches the stamp, the average is the mean of the samples, every sample is inside the window, the result follows from average vs level, the market's on-chain winner matches, and it was settled by the market's creator after the window closed.
-
-```bash
-node bot/scripts/verify.cjs <marketId>     # also compares with Kraken's 1-minute prices
-```
-
-or press **Verify** on the Receipts tab. Pyth on-chain samples also record the price account and mainnet slot they were read from.
-
-**Trust model, honestly:** one bot key announces each result. It can't touch the money in a market's vault, and every result is publicly checkable, but it is *verifiable*, not *trustless*. A real-money version would add a dispute window, multiple signers, or on-chain verification of Pyth's signed prices.
+The site makes a test wallet for you and tops it up with test USDC and a little devnet SOL for fees.
 
 ## Assets
 
-| Asset | Tier | Price source (in order tried) | Starting volatility | Grid step |
+| Asset | Price source (tried in this order) | When it can settle | Starting volatility | Tier |
 |---|---|---|---|---|
-| SOL | A | Pyth on-chain, Pyth Pro | past moves (Kraken) | 5% |
-| VOO (S&P 500 fund) | A | Pyth Pro | VIX (FRED) | 1% |
-| BTC | A | Pyth Pro, then Kraken | Deribit DVOL | 2.5% |
-| Gold | A | Pyth on-chain, Pyth Pro | GVZ (FRED) | 1% |
-| EUR/USD | A | Pyth Pro, then Kraken | past moves (FRED) | 0.5% |
-| JUP | B | Pyth on-chain | past moves (Kraken) | 5% |
-| NVDAx (tokenized Nvidia) | B | Jupiter price of the xStocks token | fallback | 2.5% |
-| OpenAI (PreStocks pre-IPO token) | C | Jupiter price of the token | past moves (CoinGecko) | 5% |
+| SOL | Pyth on-chain → Pyth Pro | Any time | 30-day realized (Kraken) | A |
+| BTC | Pyth on-chain → Pyth Pro → Kraken | Any time | Deribit DVOL (implied) | A |
+| VOO (S&P 500 fund) | Pyth Pro | US market hours (10 AM–4 PM ET deadlines, weekdays) | VIX (implied, FRED) | A |
+| Gold | Pyth on-chain → Pyth Pro | Not Fri 5 PM–Sun 6 PM ET, nor 5–6 PM ET daily | GVZ (implied, FRED) | A |
+| EUR/USD | Pyth on-chain → Pyth Pro → Kraken | As gold | 30-day realized (FRED) | A |
+| JUP | Pyth on-chain | Any time | 30-day realized (Kraken) | B |
+| NVDAx (tokenized Nvidia) | Jupiter price of the xStocks token | Any time | Fixed 50% (no free history) | B |
+| OpenAI (PreStocks pre-IPO token) | Jupiter price of the token | Any time | 30-day realized (CoinGecko) | C |
 
-A price is only used if it is at most 60 seconds old. Each receipt names the source its samples came from. If the bot misses a window, assets with a Kraken pair settle on Kraken's 1-minute closes and the receipt says so.
+**What the tiers mean**
 
-Tiers set the safeguards: levels are only offered where the fair chance is 3–97% (A), 5–95% (B) or 10–90% (C), with 15, 30 or 60 minute settlement windows. Assets whose market closes (VOO, gold, EUR/USD) only get deadlines when their feed is open.
+| Tier | Levels offered at chances of | Settlement window | Widest price uncertainty accepted | Weekly pool |
+|---|---|---|---|---|
+| A | 3–97% | 15 minutes | 0.2% of price | $60 |
+| B | 5–95% | 30 minutes | 0.5% | $40 |
+| C | 10–90% | 60 minutes | 1% | $30 |
 
-## Pricing
+Long-shot levels (under 3% or over 97%) are never offered, because their prices are cheap to push around. Jupiter-priced tokens must have at least $250,000 of liquidity.
+
+**The Pyth Pro trial key ends on 14 December 2026.** After that, BTC and EUR/USD settle on Kraken automatically, and no new VOO markets open.
+
+## How a market works
+
+1. **Open.** The bot opens a pm-AMM market at its **fair chance** and puts in the starting pool. Each $1 in the pool is one YES plus one NO ticket.
+2. **Trade.** You pay USDC into the pool and get YES or NO back. Buying moves the price. The pool keeps a 2% fee on the USDC side. You can sell back any time before trading stops.
+3. **Trading stops** when the settlement window starts: 15, 30 or 60 minutes before the deadline, depending on tier.
+4. **Measure.** The bot records the price through the window and averages it (the exact rule is below).
+5. **Settle.** About 45 seconds after the deadline, the bot resolves the market and writes the receipt's fingerprint **in the same transaction**.
+6. **Pay out.** Each winning ticket redeems $1 from the pool. Whatever the pool has left goes back to whoever put in the starting money.
+
+**Worked example.** The bot opens "BTC ≥ $50,000" with $1,000 at 40¢. Alice pays $40 and gets about 95 YES. Bob pays $30 and gets about 48 NO. The pool now holds $1,070. The average comes out at $50,200, so YES wins. Alice redeems $95 (+$55). Bob gets $0 (−$30). The pool's remaining 975 YES return $975 to the opener (−$25). $1,070 in, $1,070 out.
+
+## Fair chance and volatility
+
+Every market opens at the chance a simple lognormal model gives the price of ending at or above the level:
 
 ```
 chance(ends at or above K) = Φ( (ln(S/K) − σ²τ/2) / (σ√τ) )
+S = price now, K = level, τ = years to the deadline, σ = yearly volatility
 ```
 
-`shared/pricing.js` has the fair chance, the level grid, pick-by-payout, big move and stays calm, Protect plans, implied volatility and plain-language sensitivities. `shared/pmamm.js` ports the pm-AMM quote helpers (price after a swap, amount to reach a price). Run the tests with `npm test`.
+- **Where σ comes from:** the "Starting volatility" column above. Implied volatility (DVOL, VIX, GVZ) is used where a free index exists. Otherwise it's the last 30 days of realized moves. Each asset has a fixed fallback if its source is down: SOL 70%, VOO 16%, BTC 50%, gold 18%, EUR/USD 7%, JUP 95%, NVDAx 50%, OpenAI 120%.
+- **When the home market is shut** (VOO and NVDAx outside US hours), σ is multiplied by 1.5. The first price after a close can gap.
+- **The model only sets the opening price.** After that, the pool price is whatever traders make it. The keeper (below) only steps in when the two drift more than 3 points apart.
+- **Known limits.** Thinly traded tokens (OpenAI, NVDAx) have unstable volatility, and the model ignores fat tails. Each receipt records the price source used, so the model's role is visible.
 
-## Layout
+`shared/pricing.js` also has implied volatility (`impliedVol`), a market "fear gauge" (`fearGauge`), Protect plans and plain-language sensitivities.
+
+## Settlement rule (version 2)
+
+This is the rule every market since 6 December 2026 settles by, stamped `closeline:v2`.
+
+1. **Sampling.** From the start of the window to the deadline, the bot reads the price every **20 seconds**.
+2. **A reading is kept** only if it is at most **60 seconds old**, its uncertainty band is within the tier limit, and it isn't a repeat of the previous reading.
+3. **The result** is the plain average of the kept readings. **At or above the level → YES, otherwise NO.**
+4. **Not enough readings** (fewer than a quarter of the expected count, at least 3): after 2 minutes the bot uses **Kraken's 1-minute closes** for the window, for assets that have a Kraken pair, and the receipt says so. With no backup, the market is **not settled** until it's checked by hand.
+5. **The stamp.** The resolve transaction carries a memo:
+   ```
+   closeline:v2 m=<market id> lvl=<level> avg=<average> n=<readings> r=<YES|NO> h=<SHA-256 of the receipt>
+   ```
+6. **The receipt** is published at `/receipts/<market id>`. It holds every reading with its time and source, plus the Pyth price account and mainnet slot for on-chain readings.
+
+A source switch is never silent. Every reading names where it came from, and the receipt lists every source used.
+
+**Why an average and not one print?** A single price at 4:00:00 PM can be pushed by one trade. A 15-minute average can't be pushed cheaply. So a Closeline ticket is a binary option on the *average* price, which is a deliberate product choice.
+
+## Checking a result yourself
+
+**Verify** (Receipts tab) and `node bot/scripts/verify.cjs <market id>` run the same checks from `shared/verify.js`. They read Solana directly:
+
+| Check | What it proves |
+|---|---|
+| Stamp found in the settlement transaction | The result and the fingerprint were written together |
+| Receipt matches the on-chain stamp | The published receipt hasn't changed since settlement (SHA-256) |
+| Stamp is for this market | The stamp can't be reused from another market |
+| Average is the mean of the published prices | No hidden adjustment |
+| Every price is inside the settlement window | No prices from before trading stopped |
+| **Prices cover the whole window (no long gaps)** | No stretch of prices left out: the largest gap must be ≤ 2 minutes (≤ ¼ of the window for short test markets) |
+| Average vs level gives the published result | The YES/NO decision follows the rule |
+| Market's on-chain result matches | The pool pays the same side as the receipt says |
+| Settled by the market's creator | Signed by the market's authority |
+| Settled after the window closed | Not decided early |
+
+The command line also compares the average with **Kraken's own 1-minute prices** for the same window, within 0.5%. Kraken keeps 12 hours of those.
+
+## Trust model and limits
+
+**What the bot cannot do:**
+- move money out of a market's pool
+- change a receipt after settlement, because the fingerprint is on-chain
+- settle before the window closes
+- use a price that isn't in the receipt
+- quietly leave out a stretch of prices
+
+Each of these shows up as a failed check.
+
+**What it still can do:** one bot key announces each result. It could choose among valid readings, or refuse to settle. That makes Closeline **verifiable, not trustless.** The next steps, in order:
+
+1. **A dispute window:** the receipt is published a few minutes before resolving, and anyone can flag it.
+2. **Pyth's signed prices in the receipt**, so readings can be checked as genuine Pyth data, and later verified on-chain.
+3. **Several independent observers** with a quorum or threshold signature.
+4. **Timeout states:** if no result arrives within a set time, the market refunds.
+
+The pm-AMM program lets only the market's creator resolve, and resolves immediately. So steps 3 and 4 need our own settlement program in front of it.
+
+## The keeper
+
+A keeper bot keeps each pool near its fair chance, so new traders don't walk into stale prices.
+
+- **When it trades:** a pool is more than **3 points** from fair. It first sells tickets it already holds on the overpriced side, otherwise it buys the cheap side. It works out the exact size with our port of the pm-AMM maths (`amountToReach`).
+- **Limits:**
+  - at most **$25 a trade** and **$150 net an hour**
+  - never in the **last 10 minutes** of trading
+  - never toward prices under 2% or over 98%
+  - it uses an **averaged** price (Pyth's EMA or a 5-minute average), not the latest tick
+  - it skips stale prices and ones with a wide uncertainty band
+- **Who pays:** its own wallet, funded separately. Traders don't subsidise it, and it has no guaranteed profit: if the model is wrong or slow (a sudden move, stale volatility), informed traders can profit from it. The caps bound that loss.
+- **Its trades don't count** in the leaderboard's players, trades or volume.
+- **Not yet done:** a simulation of the keeper's profit and loss under fast moves and attempts to bait it.
+
+## Tests
+
+`npm test` runs on every push ([GitHub Actions](https://github.com/biggamer123/closeline/actions)), along with a production build of the app.
+
+- **pm-AMM maths vs the official SDK** (`shared/test/pmamm.test.js`), 400 random pools per check. Our quotes and post-trade prices match `@pm-amm/sdk`'s `estimateSwapOutput` to within one raw unit ($0.000001), and these properties hold:
+  - the 2% fee is taken on the USDC side only
+  - liquidity shrinks as √(time left)
+  - bigger trades get worse average prices
+  - buying and selling straight back never returns more than you paid
+  - the inverse quotes never come up short
+  - extreme prices (the ±5.9 z clamp) stay finite
+- **Pricing and schedule** (`shared/test/pricing.test.js`): the normal distribution, the fair chance, level grids, implied volatility, New York deadlines, holidays, and when each feed is open.
+- **Verification** (`shared/test/verify.test.js`): gaps in prices are caught, and fingerprints don't depend on key order.
+- **End to end on devnet** (`npm run e2e`, run by hand): opens a market, trades, settles and writes a receipt.
+
+## How it's built
 
 ```
-shared/   pricing, assets, safeguards, New York schedule, pm-AMM quotes, receipt verification
-bot/      opens, keeps, settles and indexes markets; small web API (Node, @pm-amm/sdk)
-app/      the web app (Next.js) with a built-in test wallet
+shared/   pricing, assets, safety limits, New York schedule, pm-AMM quote maths, receipt checks
+          (the same code runs in the bot and in the browser)
+bot/      Node service on Railway: opens daily and weekly rounds, records prices, settles and
+          stamps results, runs the keeper, indexes trades for the leaderboard, serves a small API
+app/      Next.js site on Vercel with a built-in test wallet; reads Solana directly
 ```
 
-## Running it
+Data used: the pm-AMM program and `@pm-amm/sdk`, Pyth (on-chain sponsored feeds and Pyth Pro), Jupiter's price API, and public Kraken, FRED, Deribit and CoinGecko data.
+
+## Running it yourself
 
 ```bash
 npm install
 cp .env.example .env      # RPC URLs; PYTH_API_KEY (Pyth Pro) and FRED_API_KEY are optional
-npm run wallets           # creates keys/creator.json, keys/keeper.json, keys/gas.json (git-ignored)
+npm run wallets           # creates keys/creator.json, keeper.json, gas.json (git-ignored)
 npm run fund              # test USDC from the pm-AMM faucet
+npm test                  # unit tests
 npm run price             # live prices from Pyth's on-chain feeds
 npm run e2e               # one SOL market: open, trade, settle, receipt
-npm run bot               # the bot: sampling, settling, keeper, indexer, daily rounds, web API
+npm run bot               # the bot: prices, settling, keeper, indexer, daily rounds, API
 
-node bot/scripts/open-round.cjs --kind weekly --deadline 2026-12-07 --dry-run
-node bot/scripts/test-settle.cjs --asset BTC   # a 10-minute market to watch settle end to end
+node bot/scripts/open-round.cjs --kind weekly --deadline 2026-12-11 --dry-run
+node bot/scripts/test-settle.cjs --asset BTC   # a 10-minute market, to watch a settlement end to end
+node bot/scripts/verify.cjs <market id>        # check any settled market
 
-npm run dev -w @closeline/app                  # the app on http://localhost:3000
+npm run dev -w @closeline/app                  # the site on http://localhost:3000
 ```
 
 Opening a market costs about 0.05 devnet SOL. Get devnet SOL from https://faucet.solana.com.
-
-## Built during the hackathon
-
-All code was written for the Solana Foundation "Perps and Prediction Markets" hackathon, 2–8 December 2026. It uses the pm-AMM program and `@pm-amm/sdk`, Pyth price feeds (on-chain and Pyth Pro), Jupiter's price API, and public Kraken, FRED, Deribit and CoinGecko data.
 
 ## Licence
 
