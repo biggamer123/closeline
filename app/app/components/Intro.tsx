@@ -540,7 +540,7 @@ export function Intro({ onOpenApp }: { onOpenApp: (v?: View) => void }) {
     <div ref={root} style={{ background: tone === "dark" ? INK : PAPER, color: ink, transition: "background-color 0.7s ease, color 0.7s ease" }}>
       {/* Floating pill nav */}
       <div className={`fixed inset-x-0 top-4 z-30 flex justify-center px-4 transition duration-500 ${navVisible ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-6 opacity-0"}`}>
-        <nav className="flex w-full max-w-3xl items-center gap-1 rounded-full bg-white/90 p-1.5 pl-3 shadow-[0_10px_30px_-12px_rgba(12,19,23,0.35)] backdrop-blur" style={{ color: INK }}>
+        <nav className="flex items-center gap-1 rounded-full bg-white/90 p-1.5 pl-3 pr-3 shadow-[0_10px_30px_-12px_rgba(12,19,23,0.35)] backdrop-blur" style={{ color: INK }}>
           <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center gap-2 pr-2" aria-label="Back to top">
             <Mark size={26} />
             <span className="font-display text-lg font-semibold">closeline</span>
@@ -556,9 +556,6 @@ export function Intro({ onOpenApp }: { onOpenApp: (v?: View) => void }) {
               </button>
             ))}
           </div>
-          <button onClick={() => onOpenApp()} className="ml-auto rounded-full px-4 py-2 text-sm font-medium text-white" style={{ background: BLUE }}>
-            Open the app
-          </button>
         </nav>
       </div>
 
