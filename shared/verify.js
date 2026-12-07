@@ -15,6 +15,7 @@
 // Works in Node and in the browser (WebCrypto).
 
 const MEMO_PROGRAM_ID = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+const MAX_GAP_MS = 120_000; // longest allowed gap between settlement prices
 
 /** JSON with object keys sorted at every level, so the same data always hashes the same. */
 function canonical(value) {
@@ -85,6 +86,19 @@ function memoFromParsedTx(tx) {
  *   onChain     { resolved, winningSide (1 YES, 2 NO), authority (base58), endTs (seconds) } from the market account
  * Returns [{ check, ok, detail }].
  */
+/** Largest gap between consecutive prices, counting the window's start and end, against the limit. */
+function sampleCoverage(receipt) {
+  const start = Date.parse(receipt.window.start);
+  const end = Date.parse(receipt.window.end);
+  const times = (receipt.samples || []).map((x) => x.at ?? x.publishTime * 1000).sort((a, b) => a - b);
+  const limitMs = Math.min(MAX_GAP_MS, (end - start) / 4);
+  if (!times.length) return { ok: false, detail: "no prices", largestMs: Infinity, limitMs };
+  const edges = [start, ...times.map((t) => Math.min(Math.max(t, start), end)), end];
+  let largestMs = 0;
+  for (let i = 1; i < edges.length; i++) largestMs = Math.max(largestMs, edges[i] - edges[i - 1]);
+  return { ok: largestMs <= limitMs, detail: `${times.length} prices, largest gap ${Math.round(largestMs / 1000)} s (limit ${Math.round(limitMs / 1000)} s)`, largestMs, limitMs };
+}
+
 async function verifyReceipt({ receipt, tx, onChain }) {
   const checks = [];
   const add = (check, ok, detail) => checks.push({ check, ok: Boolean(ok), detail });
@@ -104,6 +118,12 @@ async function verifyReceipt({ receipt, tx, onChain }) {
   const inWindow = (receipt.samples || []).every((s) => s.at >= Date.parse(receipt.window.start) && s.at <= Date.parse(receipt.window.end) + 5000);
   add("Every price is inside the settlement window", inWindow, `${receipt.window.start} to ${receipt.window.end}`);
 
+  // Coverage: prices must span the whole window with no long gap, so a stretch of prices can't be
+  // quietly left out. The bot reads every 20 s and keeps each new price; free Pyth feeds update
+  // about once a minute, so the limit is 2 minutes (a quarter of the window for short test windows).
+  const gap = sampleCoverage(receipt);
+  add("Prices cover the whole window (no long gaps)", gap.ok, gap.detail);
+
   const expected = receipt.average >= receipt.level ? "yes" : "no";
   add("Average vs level gives the published result", expected === receipt.result, `${Number(receipt.average).toPrecision(8)} ${expected === "yes" ? "≥" : "<"} ${receipt.level} → ${expected.toUpperCase()}`);
 
@@ -120,4 +140,4 @@ async function verifyReceipt({ receipt, tx, onChain }) {
   return checks;
 }
 
-module.exports = { MEMO_PROGRAM_ID, canonical, receiptCore, sha256Hex, receiptHash, memoText, parseMemo, memoFromParsedTx, verifyReceipt };
+module.exports = { MEMO_PROGRAM_ID, canonical, receiptCore, sha256Hex, receiptHash, memoText, parseMemo, memoFromParsedTx, verifyReceipt, sampleCoverage, MAX_GAP_MS };

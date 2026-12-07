@@ -64,7 +64,9 @@ async function independentAverage(asset, startMs, endMs) {
     const label = String(receipt.source || "").startsWith("Kraken") ? "Prices agree with Kraken's 1-minute history" : "Prices agree with an independent exchange";
     console.log(`${diff < 0.5 ? "✓" : "✗"} ${label.padEnd(52)} ${ind.source} average ${ind.average.toPrecision(8)} over ${ind.n} minutes (${diff.toFixed(3)}% apart)`);
   } else {
-    const why = asset.kraken || asset.vol?.history?.kind === "kraken" ? "Kraken didn't answer, try again" : `not available for ${asset.short}`;
+    const hasPair = asset.kraken || asset.vol?.history?.kind === "kraken";
+    const tooOld = Date.now() - Date.parse(receipt.window.end) > 11.5 * 3600e3; // Kraken keeps 720 one-minute prices
+    const why = !hasPair ? `not available for ${asset.short}` : tooOld ? "Kraken only keeps the last 12 hours of 1-minute prices" : "Kraken didn't answer, try again";
     console.log(`· ${"Exchange cross-check".padEnd(52)} ${why}`);
   }
 
