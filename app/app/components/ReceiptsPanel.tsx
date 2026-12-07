@@ -65,7 +65,8 @@ export function ReceiptsPanel({ connection, reader }: { connection: Connection; 
       <h2 className="font-display text-2xl font-semibold">Receipts</h2>
       <p className="mb-5 mt-1 text-sm text-muted">
         Every result comes with its prices. Since 6 December each result&apos;s fingerprint is also written onto Solana in the same transaction that settles the market. Press Verify and your browser
-        checks it against the chain: no need to trust us.
+        checks it against the chain. Our bot still announces each result (the pm-AMM lets only a market&apos;s creator settle it), so this makes a wrong result provable, not
+        impossible.
       </p>
       {!list && <p className="text-sm text-muted">Loading receipts…</p>}
       {list && list.length === 0 && <p className="text-sm text-muted">No settled markets yet.</p>}

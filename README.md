@@ -20,7 +20,8 @@
 - **A ticket asks one question:** "Will Bitcoin be at or above $50,000 on Friday at 4 PM New York time?" A YES ticket pays **$1** if yes, a NO ticket pays **$1** if no.
 - **The price is the chance.** A 30¢ YES ticket means the market gives it about 30%. **The most you can lose is what you paid.** No margin, no liquidation.
 - **No broker on the other side.** You trade with a pool on Solana that holds every dollar. Each winning ticket is backed by a dollar locked in that pool.
-- **Nobody picks the result.** It is the *average* price over 15–60 minutes after trading stops, so one last-second trade can't swing it. The bot writes a fingerprint of the full receipt into the same Solana transaction that settles the market. **Verify** re-checks everything against the chain, in your browser.
+- **The result follows a published rule, and a wrong one is provable.** It's the *average* price over 15–60 minutes after trading stops, so one last-second trade can't swing it. Today the Closeline bot announces it, because the pm-AMM lets only a market's creator resolve. The settlement transaction carries a fingerprint of the full receipt, and **Verify** re-checks every step against the chain, in your browser.
+- **Next: no trusted settler.** A small Solana program becomes the market creator and settles only from Pyth or Switchboard prices it verifies on-chain ([roadmap](#roadmap-to-permissionless-settlement)).
 
 ## What you can do
 
@@ -125,23 +126,24 @@ The command line also compares the average with **Kraken's own 1-minute prices**
 
 ## Trust model and limits
 
-**What the bot cannot do:**
-- move money out of a market's pool
-- change a receipt after settlement, because the fingerprint is on-chain
-- settle before the window closes
-- use a price that isn't in the receipt
-- quietly leave out a stretch of prices
+"Without the broker" means prices come from a public pool instead of a dealer's quote, and no one holds your money. It doesn't yet mean no one announces the result. Here's exactly where trust remains.
 
-Each of these shows up as a failed check.
+**Impossible for the bot:** moving money out of a market's pool. The pm-AMM program holds it, and only winning tickets and the pool's leftovers can claim it.
 
-**What it still can do:** one bot key announces each result. It could choose among valid readings, or refuse to settle. That makes Closeline **verifiable, not trustless.** The next steps, in order:
+**Possible, but it would be caught:** each of these fails a Verify check that anyone can run.
+- changing a receipt after settlement (the fingerprint is on-chain)
+- settling before the window closed
+- using a price that isn't in the receipt, or getting the average or the YES/NO wrong
+- leaving out a stretch of prices
 
-1. **A dispute window:** the receipt is published a few minutes before resolving, and anyone can flag it.
-2. **Pyth's signed prices in the receipt**, so readings can be checked as genuine Pyth data, and later verified on-chain.
-3. **Several independent observers** with a quorum or threshold signature.
-4. **Timeout states:** if no result arrives within a set time, the market refunds.
+**Still trusted today:** the pm-AMM lets **only a market's creator resolve it**, and resolves immediately. So the Closeline bot is the settler. It could choose among valid readings within the rules, or refuse to settle. Receipts make a wrong result **provable, not impossible**: Closeline is verifiable, not trustless.
 
-The pm-AMM program lets only the market's creator resolve, and resolves immediately. So steps 3 and 4 need our own settlement program in front of it.
+### Roadmap to permissionless settlement
+
+1. **A settlement program as the market creator.** Markets are created by a Closeline program address instead of a bot wallet. That program resolves only when handed oracle prices it verifies on-chain (Pyth pull updates, or a Switchboard feed) that cover the window, and it computes the average itself. Anyone can trigger it, and no key decides the result.
+2. **Timeouts:** if no valid settlement arrives within a set time, the market refunds.
+3. **Until then:** a dispute window (the receipt is published before resolving, and anyone can flag it), plus Pyth's signed prices kept in each receipt so every reading can be checked as genuine Pyth data.
+4. **For assets no on-chain oracle covers** (thin tokens priced from Jupiter): several independent observers with a quorum.
 
 ## The keeper
 

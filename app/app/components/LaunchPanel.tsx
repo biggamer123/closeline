@@ -179,8 +179,8 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
     <section className="mb-10 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
       <h2 className="text-lg font-medium">Launch your own market</h2>
       <p className="mb-4 text-sm text-zinc-500">
-        Pick any price and deadline, or just type it. The bot opens it at the fair chance with a ${pv?.seedUsd ?? 20} pool and settles it on the averaged price, so nobody can pick the
-        result.
+        Pick any price and deadline, or just type it. The bot opens it at the fair chance with a ${pv?.seedUsd ?? 20} pool and settles it by the published rule on the averaged price,
+        so whoever launches it can't pick the result.
       </p>
 
       <div className="mb-2 flex gap-2">
