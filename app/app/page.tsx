@@ -14,6 +14,7 @@ import { ProtectPanel } from "./components/ProtectPanel";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
 import { ReceiptsPanel } from "./components/ReceiptsPanel";
 import { ModelVsPool } from "./components/ModelVsPool";
+import { Intro } from "./components/Intro";
 import { BOT_URL, MAX_TRADE_USD, settlementRule } from "@/lib/pricing";
 
 type Side = "above" | "below";
@@ -38,6 +39,30 @@ export default function TradePage() {
   const [holdings, setHoldings] = useState<Map<string, { ui: number; raw: number }>>(new Map());
   const [focusPda, setFocusPda] = useState<string | null>(null);
   const [view, setView] = useState<"trade" | "protect" | "launch" | "leaders" | "receipts">("trade");
+
+  // The intro sits above the app. Its buttons scroll down to the app (#app), on the right tab.
+  const openApp = useCallback((v?: "trade" | "protect" | "launch" | "leaders" | "receipts") => {
+    if (v) setView(v);
+    try {
+      localStorage.setItem("closeline:introSeen", "1");
+    } catch {}
+    requestAnimationFrame(() => document.getElementById("app")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, []);
+  // Returning visitors (and links with a query, such as ?tests) start at the app; ?intro shows the intro.
+  useEffect(() => {
+    try {
+      const q = window.location.search;
+      if (window.location.hash || q.includes("intro")) return;
+      if (localStorage.getItem("closeline:introSeen") === "1" || q.length > 1) document.getElementById("app")?.scrollIntoView({ block: "start" });
+    } catch {}
+  }, []);
+  // First-time hints on the Markets tab, until dismissed.
+  const [hintsOff, setHintsOff] = useState(true);
+  useEffect(() => {
+    try {
+      setHintsOff(localStorage.getItem("closeline:hints") === "off");
+    } catch {}
+  }, []);
   const keepLevel = useRef(false);
   const autoCollected = useRef(new Set<string>());
 
@@ -271,7 +296,8 @@ export default function TradePage() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-line bg-background/90 backdrop-blur">
+      <Intro onOpenApp={openApp} />
+      <header id="app" className="sticky top-0 z-10 border-b border-line bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-5 py-3">
           <button onClick={() => setView("trade")} className="flex items-center gap-2" aria-label="Closeline home">
             <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
@@ -348,6 +374,34 @@ export default function TradePage() {
           </div>
         )}
 
+        {view === "trade" && !hintsOff && (
+          <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-line bg-surface p-4 text-sm">
+            <span className="font-display text-base font-semibold">New here?</span>
+            {[
+              "Pick a market and a price level",
+              "Tap Yes or No: the price is the chance",
+              "Spend some test USDC (it's free)",
+              "Right at the deadline? Each ticket pays $1",
+            ].map((t, i) => (
+              <span key={t} className="flex items-center gap-2 text-muted">
+                <span className="font-display flex h-6 w-6 items-center justify-center rounded-full bg-yes text-xs font-semibold text-white">{i + 1}</span>
+                {t}
+              </span>
+            ))}
+            <button
+              onClick={() => {
+                setHintsOff(true);
+                try {
+                  localStorage.setItem("closeline:hints", "off");
+                } catch {}
+              }}
+              className="ml-auto rounded-full border border-line px-3 py-1 text-xs text-muted hover:text-foreground"
+            >
+              Got it
+            </button>
+          </div>
+        )}
+
         {view === "trade" && (
           <>
             <div className="mb-5 flex gap-1 overflow-x-auto">
@@ -368,8 +422,8 @@ export default function TradePage() {
 
             {round && ticket && inCategory(round.assetId) && (
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-                {/* Featured market */}
-                <section className="rounded-3xl border border-line bg-surface p-5 sm:p-6">
+                {/* Featured market (min-w-0 keeps the level chips from widening the page on phones) */}
+                <section className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-6">
                   <div className="mb-4 flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <AssetBadge assetId={round.assetId} size={44} />
@@ -660,7 +714,11 @@ export default function TradePage() {
           Unaudited hackathon prototype on Solana devnet, using test money only. Built on the pm-AMM, with prices from Pyth (Kraken as a backup for BTC and EUR/USD, Jupiter for tokenized NVDAx and OpenAI).{" "}
           <a className="underline" href={`${BOT_URL}/receipts`} target="_blank" rel="noreferrer">
             Settlement receipts
-          </a>
+          </a>{" "}
+          ·{" "}
+          <button className="underline" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+            What is Closeline? See the intro
+          </button>
         </footer>
       </main>
     </div>
