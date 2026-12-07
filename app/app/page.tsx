@@ -13,6 +13,7 @@ import { LaunchPanel } from "./components/LaunchPanel";
 import { ProtectPanel } from "./components/ProtectPanel";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
 import { ReceiptsPanel } from "./components/ReceiptsPanel";
+import { ModelVsPool } from "./components/ModelVsPool";
 import { BOT_URL, MAX_TRADE_USD, settlementRule } from "@/lib/pricing";
 
 type Side = "above" | "below";
@@ -79,10 +80,12 @@ export default function TradePage() {
     loadHoldings();
   }, [loadHoldings, tickets]);
 
-  // New wallets get test USDC from the pm-AMM faucet; Closeline adds a little SOL for fees.
+  // New wallets get test USDC from the pm-AMM faucet; Closeline adds a little SOL for fees, and
+  // $20 of test USDC if the faucet couldn't (it has a shared daily cap). This runs after the
+  // faucet has been tried, because balances are only set once that attempt finishes.
   const [gasAsked, setGasAsked] = useState(false);
   useEffect(() => {
-    if (gasAsked || !wallet.publicKey || !wallet.balances || wallet.balances.sol >= 0.005) return;
+    if (gasAsked || !wallet.publicKey || !wallet.balances || (wallet.balances.sol >= 0.005 && wallet.balances.usdc >= 1)) return;
     setGasAsked(true);
     fetch("/api/gas", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: wallet.publicKey.toBase58() }) })
       .then((r) => r.json())
@@ -429,6 +432,10 @@ export default function TradePage() {
                           </button>
                         </div>
                       ))}
+
+                      {!ticket.resolved && ticket.secondsLeft > 0 && (
+                        <ModelVsPool assetId={ticket.assetId} level={ticket.level} endTs={ticket.endTs} poolChance={ticket.chanceAbove} />
+                      )}
 
                       <div className="mt-4 rounded-2xl bg-surface-2 p-4">
                         <div className="mb-2 flex items-center gap-2">

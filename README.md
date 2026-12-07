@@ -27,7 +27,7 @@
 
 | Tab | What it does |
 |---|---|
-| **Markets** | Pick an asset and a level, buy YES or NO with test USDC, cash out early at the current price. Winnings are collected automatically. |
+| **Markets** | Pick an asset and a level, buy YES or NO with test USDC, cash out early at the current price. Each market shows the pool's price next to the model's fair chance, so you can see when they differ. Winnings are collected automatically. |
 | **Protect** | Insure something you hold against a drop: "below" tickets on levels under today's price pay out if it falls, like a simple put. |
 | **Launch** | Open your own market: pick an asset, a level (or "rises X%" / "falls X%") and a deadline up to 7 days away, or type it as a sentence ("SOL above 60 by Friday"). The bot opens it at the fair chance and settles it, so the launcher can't pick the result. |
 | **Leaderboard** | Profit per player, built from on-chain trades. The bot's own wallets are left out. |
@@ -124,6 +124,14 @@ A source switch is never silent. Every reading names where it came from, and the
 
 The command line also compares the average with **Kraken's own 1-minute prices** for the same window, within 0.5%. Kraken keeps 12 hours of those.
 
+**See tampering caught:** `node bot/scripts/verify.cjs <market id> --tamper` edits a copy of the receipt before checking it. The real receipt is untouched.
+
+| Mode | What it changes | What fails |
+|---|---|---|
+| `--tamper` (or `=price`) | one price raised 1% | the on-chain stamp, the mean |
+| `--tamper=drop` | 5 minutes of prices removed, average recomputed | the on-chain stamp, the no-gaps check |
+| `--tamper=result` | YES and NO swapped | the on-chain stamp, average vs level, the on-chain result |
+
 ## Trust model and limits
 
 "Without the broker" means prices come from a public pool instead of a dealer's quote, and no one holds your money. It doesn't yet mean no one announces the result. Here's exactly where trust remains.
@@ -185,7 +193,7 @@ bot/      Node service on Railway: opens daily and weekly rounds, records prices
 app/      Next.js site on Vercel with a built-in test wallet; reads Solana directly
 ```
 
-Data used: the pm-AMM program and `@pm-amm/sdk`, Pyth (on-chain sponsored feeds and Pyth Pro), Jupiter's price API, and public Kraken, FRED, Deribit and CoinGecko data.
+Data used: the pm-AMM program and `@pm-amm/sdk`, Pyth (on-chain sponsored feeds and Pyth Pro), Jupiter's price API, and public Kraken, FRED, Deribit and CoinGecko data. Solana RPC (devnet and mainnet reads) by [Helius](https://www.helius.dev/).
 
 ## Running it yourself
 
@@ -201,7 +209,7 @@ npm run bot               # the bot: prices, settling, keeper, indexer, daily ro
 
 node bot/scripts/open-round.cjs --kind weekly --deadline 2026-12-11 --dry-run
 node bot/scripts/test-settle.cjs --asset BTC   # a 10-minute market, to watch a settlement end to end
-node bot/scripts/verify.cjs <market id>        # check any settled market
+node bot/scripts/verify.cjs <market id>        # check any settled market (add --tamper to see a forged copy fail)
 
 npm run dev -w @closeline/app                  # the site on http://localhost:3000
 ```

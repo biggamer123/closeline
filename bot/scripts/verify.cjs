@@ -3,6 +3,9 @@
 // Check a Closeline result without trusting the bot.
 //   node bot/scripts/verify.cjs <marketId>            (reads the public receipt)
 //   node bot/scripts/verify.cjs <marketId> --local    (reads data/receipts on this machine)
+//   node bot/scripts/verify.cjs <marketId> --tamper   (demo: edits a copy of the receipt first,
+//        to show the checks catch it; --tamper=price nudges one price up 1% (the default),
+//        --tamper=drop removes a 5-minute stretch of prices, --tamper=result flips YES/NO)
 // It fetches the receipt, the settlement transaction and the market from Solana devnet, runs every
 // check in shared/verify.js, then compares the prices with an independent exchange (Kraken).
 
@@ -30,6 +33,26 @@ async function independentAverage(asset, startMs, endMs) {
   return { source: `Kraken ${pair}`, average: closes.reduce((a, b) => a + b, 0) / closes.length, n: closes.length };
 }
 
+/** Edits the receipt in memory the way a dishonest settler might, and says what changed. */
+function tamper(receipt, how) {
+  const samples = receipt.samples || [];
+  if (how === "drop") {
+    const start = Date.parse(receipt.window.start) + 5 * 60e3;
+    const before = samples.length;
+    receipt.samples = samples.filter((s) => (s.at ?? s.publishTime * 1000) < start || (s.at ?? s.publishTime * 1000) > start + 5 * 60e3);
+    receipt.average = receipt.samples.reduce((a, s) => a + s.price, 0) / receipt.samples.length;
+    return `removed ${before - receipt.samples.length} prices from minutes 5-10 of the window and recomputed the average`;
+  }
+  if (how === "result") {
+    receipt.result = receipt.result === "yes" ? "no" : "yes";
+    return `flipped the result to ${receipt.result.toUpperCase()}`;
+  }
+  const i = Math.floor(samples.length / 2);
+  const was = samples[i].price;
+  samples[i].price = was * 1.01;
+  return `raised price #${i + 1} from ${was} to ${samples[i].price.toPrecision(8)}`;
+}
+
 (async () => {
   const id = process.argv[2];
   if (!id) throw new Error("usage: node bot/scripts/verify.cjs <marketId> [--local]");
@@ -37,6 +60,8 @@ async function independentAverage(asset, startMs, endMs) {
     ? JSON.parse(fs.readFileSync(path.join(DATA_DIR, "receipts", `${id}.json`), "utf8"))
     : await (await fetch(`${BOT_URL}/receipts/${id}`)).json();
   if (receipt.error) throw new Error(`receipt ${id}: ${receipt.error}`);
+  const tamperArg = process.argv.find((a) => a.startsWith("--tamper"));
+  if (tamperArg) console.log(`\nTAMPERED COPY: ${tamper(receipt, tamperArg.split("=")[1] || "price")}. The real receipt is unchanged.`);
   if (receipt.version !== 2) {
     console.log(`Receipt ${id} was settled before on-chain stamps started, so it can't be checked against a stamp.`);
   }
@@ -76,7 +101,7 @@ async function independentAverage(asset, startMs, endMs) {
     console.log(`  https://explorer.solana.com/address/${pyth[0].account}`);
   }
   const failed = checks.filter((c) => !c.ok).length;
-  console.log(failed ? `\n${failed} check(s) failed.` : "\nAll checks passed.");
+  console.log(failed ? `\n${failed} check(s) failed.${tamperArg ? " The tampering is caught." : ""}` : "\nAll checks passed.");
   process.exitCode = failed ? 1 : 0;
 })().catch((e) => {
   console.error(e.message || e);
