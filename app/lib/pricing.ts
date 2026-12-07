@@ -18,6 +18,11 @@ type Shared = {
   yearsBetween(fromMs: number, toMs: number): number;
   roundLevel(x: number): number;
   nyLabel(ms: number): string;
+  nyParts(ms: number): { y: number; m: number; d: number; hh: number; mm: number; weekday: number };
+  nyTime(y: number, m: number, d: number, hh?: number, mm?: number): number;
+  addDays(date: { y: number; m: number; d: number }, days: number): { y: number; m: number; d: number };
+  isFeedOpen(asset: Asset, ms: number): boolean;
+  settlementWindow(deadlineMs: number, windowMins: number): { start: number; marketEndMs: number };
   getAsset(id: string): Asset;
   TIERS: Record<string, { windowMins: number; minChance: number; maxChance: number }>;
   MAX_PRICE_AGE_SECS: number;
@@ -30,6 +35,12 @@ export const fairChance = S.fairChance;
 export const yearsBetween = S.yearsBetween;
 export const roundLevel = S.roundLevel;
 export const nyLabel = S.nyLabel;
+export const nyParts = S.nyParts;
+export const nyTime = S.nyTime;
+export const addDays = S.addDays;
+export const isFeedOpen = S.isFeedOpen;
+export const settlementWindow = S.settlementWindow;
+export const TIERS = S.TIERS;
 export const getAsset = S.getAsset;
 export const ASSETS = S.ASSETS;
 

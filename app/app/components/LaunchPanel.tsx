@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ASSETS, BOT_URL, fairChance, roundLevel, yearsBetween } from "@/lib/pricing";
+import { ASSETS, BOT_URL, TIERS, addDays, fairChance, getAsset, isFeedOpen, nyParts, nyTime, roundLevel, settlementWindow, yearsBetween } from "@/lib/pricing";
 import { EXAMPLES, parseMarket } from "@/lib/parse";
 
 type Deadline = { ms: number; label: string; kind: string; minLevel: number; maxLevel: number };
@@ -21,7 +21,12 @@ type Preview = {
 type Mode = "level" | "rise" | "fall";
 type Side = "above" | "below";
 
-const KIND_NAME: Record<string, string> = { daily: "today's close", weekly: "this Friday", round: "open round", custom: "your time" };
+const KIND_NAME: Record<string, string> = { daily: "today's close", weekly: "this Friday", round: "open round", custom: "custom" };
+const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
+/** The same moment in the visitor's own time zone, e.g. "Wed 2:30 AM". */
+const localLabel = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 const HOUR = 3600e3;
 /** N hours from now, rounded up to the next whole hour (custom deadlines are on the hour). */
 const hoursFromNow = (h: number) => Math.ceil((Date.now() + h * HOUR) / HOUR) * HOUR;
@@ -42,6 +47,8 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
   const [mode, setMode] = useState<Mode>("level");
   const [value, setValue] = useState("");
   const [hoursInput, setHoursInput] = useState("6");
+  const [pickDay, setPickDay] = useState(1); // days after today in New York
+  const [pickHour, setPickHour] = useState(16); // New York hour
   const [prompt, setPrompt] = useState("");
   const [promptNote, setPromptNote] = useState<string | null>(null);
   const [pendingKind, setPendingKind] = useState<string | null>(null);
@@ -84,6 +91,29 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
   }, [assetId, customMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const deadline = pv?.deadlines.find((d) => d.ms === deadlineMs) ?? null;
+
+  // Date and hour choices for a custom deadline (New York time, up to 7 days ahead). An hour is
+  // offered only if the asset's price feed is open for its whole settlement window.
+  const picker = useMemo(() => {
+    if (!pv) return null;
+    const asset = getAsset(pv.asset);
+    const windowMins = TIERS[asset.tier].windowMins;
+    const now = Date.now();
+    const today = nyParts(now);
+    const days = Array.from({ length: 8 }, (_, i) => {
+      const d = addDays(today, i);
+      const noon = nyTime(d.y, d.m, d.d, 12);
+      return { i, d, label: `${i === 0 ? "Today" : i === 1 ? "Tomorrow" : WEEKDAY[nyParts(noon).weekday]}, ${MONTH[d.m - 1]} ${d.d}` };
+    });
+    const day = days[pickDay].d;
+    const hours = Array.from({ length: 24 }, (_, h) => {
+      const ms = nyTime(day.y, day.m, day.d, h);
+      const win = settlementWindow(ms, windowMins);
+      const ok = win.marketEndMs - now > 3600e3 && ms <= now + 7 * 86400e3 && isFeedOpen(asset, win.start) && isFeedOpen(asset, ms - 60e3);
+      return { h, ms, ok };
+    });
+    return { days, hours, chosen: hours[pickHour] };
+  }, [pv, pickDay, pickHour]);
 
   // The market's level, and which ticket the launcher wants (YES above, NO below).
   const { level, side } = useMemo(() => {
@@ -178,7 +208,15 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
 
       <div className="mb-3 flex flex-wrap gap-2">
         {ASSETS.map((a) => (
-          <button key={a.id} onClick={() => setAssetId(a.id)} className={chip(a.id === assetId)}>
+          <button
+            key={a.id}
+            onClick={() => {
+              // A price typed for one asset makes no sense for another: start from the new price.
+              if (a.id !== assetId && mode === "level") setValue("");
+              setAssetId(a.id);
+            }}
+            className={chip(a.id === assetId)}
+          >
             {a.short}
           </button>
         ))}
@@ -214,6 +252,45 @@ export function LaunchPanel({ onLaunched }: { onLaunched: (pda: string, name: st
               </button>
             </span>
           </div>
+          {picker && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-zinc-500">or pick</span>
+              <select
+                value={pickDay}
+                onChange={(e) => setPickDay(Number(e.target.value))}
+                className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700"
+                aria-label="Deadline date (New York)"
+              >
+                {picker.days.map((d) => (
+                  <option key={d.i} value={d.i}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={pickHour}
+                onChange={(e) => setPickHour(Number(e.target.value))}
+                className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700"
+                aria-label="Deadline hour (New York)"
+              >
+                {picker.hours.map((h) => (
+                  <option key={h.h} value={h.h} disabled={!h.ok}>
+                    {hourLabel(h.h)} ET{h.ok ? "" : " (closed)"}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => picker.chosen.ok && setCustomMs(picker.chosen.ms)}
+                disabled={!picker.chosen.ok}
+                className="rounded-md border border-zinc-300 px-2 py-0.5 text-xs disabled:opacity-40 dark:border-zinc-700"
+              >
+                Set
+              </button>
+              <span className="text-xs text-zinc-500">
+                {picker.chosen.ok ? `= ${localLabel(picker.chosen.ms)} your time` : `${pv.short} can't settle then (market shut or too soon)`}
+              </span>
+            </div>
+          )}
           {pv.customError && customMs && <p className="mb-3 text-sm text-amber-700 dark:text-amber-400">{pv.customError}</p>}
 
           <div className="mb-3 flex flex-wrap gap-2">
