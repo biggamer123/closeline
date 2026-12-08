@@ -68,4 +68,14 @@ function saveReceipt(marketId, receipt) {
   return file;
 }
 
-module.exports = { listMarkets, saveMarket, findMarket, samplesKey, readSamples, appendSample, receiptExists, saveReceipt };
+/** A market the bot would not settle (rule v3: no complete window). Shown at /held. */
+function saveHold(marketId, hold) {
+  writeJson(path.join(dir("held"), `${marketId}.json`), hold);
+}
+
+function listHolds() {
+  const d = dir("held");
+  return fs.readdirSync(d).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(d, f), "utf8")));
+}
+
+module.exports = { listMarkets, saveMarket, findMarket, samplesKey, readSamples, appendSample, receiptExists, saveReceipt, saveHold, listHolds };

@@ -62,7 +62,7 @@ function tamper(receipt, how) {
   if (receipt.error) throw new Error(`receipt ${id}: ${receipt.error}`);
   const tamperArg = process.argv.find((a) => a.startsWith("--tamper"));
   if (tamperArg) console.log(`\nTAMPERED COPY: ${tamper(receipt, tamperArg.split("=")[1] || "price")}. The real receipt is unchanged.`);
-  if (receipt.version !== 2) {
+  if (!(receipt.version >= 2)) {
     console.log(`Receipt ${id} was settled before on-chain stamps started, so it can't be checked against a stamp.`);
   }
 
@@ -74,7 +74,7 @@ function tamper(receipt, how) {
   ]);
   const onChain = market && { resolved: market.resolved, winningSide: market.winningSide, authority: market.authority.toBase58(), endTs: market.endTs.toNumber() };
 
-  console.log(`\n${receipt.name}  (market ${receipt.marketId})`);
+  console.log(`\n${receipt.name}  (market ${receipt.marketId}, settlement rule v${receipt.version ?? 1})`);
   console.log(`settlement transaction: https://explorer.solana.com/tx/${receipt.resolveTx}?cluster=devnet\n`);
   const checks = await verifyReceipt({ receipt, tx, onChain });
   for (const c of checks) console.log(`${c.ok ? "✓" : "✗"} ${c.check.padEnd(52)} ${c.detail}`);

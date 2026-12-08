@@ -7,7 +7,8 @@
   "exports": {
     ".": "./index.js",
     "./pmamm": "./pmamm.js",
-    "./verify": "./verify.js"
+    "./verify": "./verify.js",
+    "./settlement": "./settlement.js"
   },
   "peerDependencies": {
     "@pm-amm/sdk": "^0.2.0"

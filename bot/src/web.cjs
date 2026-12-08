@@ -15,6 +15,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { DATA_DIR } = require("./config.cjs");
 const history = require("./history.cjs");
+const store = require("./store.cjs");
 const { preview, launch } = require("./launch.cjs");
 
 function startWeb({ port, state, client, log }) {
@@ -61,6 +62,9 @@ function startWeb({ port, state, client, log }) {
             .sort((a, b) => ((a.settledAt || "") < (b.settledAt || "") ? 1 : -1));
           return send(res, 200, list);
         }
+
+        // Markets the bot would not settle under rule v3 (no complete price window). Normally empty.
+        if (url.pathname === "/held") return send(res, 200, store.listHolds());
 
         let m = /^\/receipts\/(\d+)$/.exec(url.pathname);
         if (m) {

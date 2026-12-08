@@ -1,9 +1,11 @@
 "use strict";
 
-// Sampling and settlement.
-// During a settlement window the bot stores fresh prices for each asset. After the deadline
-// it averages them, resolves every level of that asset and deadline, collects what the pool
-// owes the creator, and writes a public receipt.
+// Sampling and settlement (rule v3, shared/settlement.js).
+// During a settlement window the bot stores fresh prices for each asset. After the deadline it
+// runs the same coverage check Verify runs. If the prices published in the window cover it, it
+// averages them, resolves every level of that asset and deadline, collects what the pool owes the
+// creator, and writes a public receipt. If they don't, it tries the backup history, then the next
+// full windows after the deadline, and otherwise holds the market for a manual check.
 
 const { PublicKey, Transaction, TransactionInstruction } = require("@solana/web3.js");
 const { MEMO_PROGRAM_ID, receiptHash, memoText } = require("@closeline/shared/verify");
@@ -13,11 +15,11 @@ const { latestPrices, sourceName } = require("./feeds/prices.cjs");
 const { explain } = require("./client.cjs");
 const { backupWindowSamples, backupLabel } = require("./feeds/backup.cjs");
 
-const SETTLE_DELAY_MS = 45_000; // wait a little after the deadline so the last prices are in
-const EXPECTED_UPDATE_SECS = 30; // free on-chain Pyth feeds update about every 30 s
+const SETTLE_DELAY_MS = 45_000; // wait a little after a window closes so the last prices are in
 const BACKUP_AFTER_MS = 2 * 60_000; // try the backup source this long after the deadline
 const WARN_EVERY_MS = 10 * 60_000;
 const lastWarn = new Map();
+const backups = new Map(); // group key -> backup prices (or null once given up)
 
 function warn(key, log, msg) {
   const now = Date.now();
@@ -42,9 +44,13 @@ function groups(markets) {
   return [...out.values()];
 }
 
+const windowMs = (g) => (g.windowMins || 15) * 60e3;
+
 /** Store a sample for every asset whose window is open now. */
 async function sampleTick(markets, now, log) {
-  const live = groups(unresolved(markets)).filter((g) => now >= g.windowStartMs && now <= g.deadlineMs);
+  // Keep sampling after the deadline while a market is unsettled: if the scheduled window had a
+  // gap, rule v3 settles on the next full window, up to MAX_EXTRA_WINDOWS of them.
+  const live = groups(unresolved(markets)).filter((g) => now >= g.windowStartMs && now <= g.deadlineMs + S.MAX_EXTRA_WINDOWS * windowMs(g) + SETTLE_DELAY_MS);
   if (!live.length) return 0;
   const assets = [...new Set(live.map((g) => g.asset))].map((id) => S.getAsset(id));
   const prices = await latestPrices(assets);
@@ -80,41 +86,57 @@ async function resolveWithStamp(client, pda, side, memo) {
   return client.provider.sendAndConfirm(new Transaction().add(memoIx, resolveIx));
 }
 
+/** The rule v3 plan for a group, fetching the backup history when the plan asks for it. */
+async function planFor(g, a, now, log) {
+  const args = {
+    startMs: g.windowStartMs,
+    deadlineMs: g.deadlineMs,
+    windowMs: windowMs(g),
+    live: store.readSamples(g.key),
+    hasBackup: Boolean(backupLabel(a)),
+    backup: backups.get(g.key),
+    nowMs: now,
+    settleDelayMs: SETTLE_DELAY_MS,
+    backupAfterMs: BACKUP_AFTER_MS,
+  };
+  let plan = S.settlementPlan(args);
+  if (plan.action !== "fetch-backup") return plan;
+  try {
+    const b = await backupWindowSamples(a, g.windowStartMs, g.deadlineMs);
+    backups.set(g.key, b && b.length ? b : null);
+  } catch (e) {
+    warn(`${g.key}:backup`, log, `${g.asset}: backup prices failed (${e.message})`);
+    // Kraken keeps 12 hours, so keep retrying until the first extra window has closed.
+    if (now < g.deadlineMs + windowMs(g)) return { action: "wait", reason: "backup history failed; retrying" };
+    backups.set(g.key, null);
+  }
+  return S.settlementPlan({ ...args, backup: backups.get(g.key) });
+}
+
 /** Settle every group whose deadline has passed. */
 async function settleTick(client, markets, now, log) {
   const due = groups(unresolved(markets)).filter((g) => now >= g.deadlineMs + SETTLE_DELAY_MS);
   for (const g of due) {
     const a = S.getAsset(g.asset);
-    let samples = store.readSamples(g.key).filter((s) => s.at >= g.windowStartMs && s.at <= g.deadlineMs + 5_000);
-    // Name the sources the samples actually came from (Pyth on-chain, Pyth Hermes, Kraken or Jupiter).
-    // Each sample also keeps its own `via` in the receipt, so a mixed window is visible line by line.
-    let source = [...new Set((samples.length ? samples : [{}]).map((x) => sourceName(a, x.via)))].join(" + ");
-    let usedBackup = false;
-    const expected = ((g.windowMins || 15) * 60) / EXPECTED_UPDATE_SECS;
-    const needed = Math.max(3, Math.floor(expected / 4));
-    if (samples.length < needed) {
-      // The bot missed the window. Use a backup history if the asset has one.
-      let backup = null;
-      if (now >= g.deadlineMs + BACKUP_AFTER_MS) {
-        try {
-          backup = await backupWindowSamples(a, g.windowStartMs, g.deadlineMs);
-        } catch (e) {
-          warn(g.key, log, `${g.asset}: backup prices failed (${e.message})`);
-        }
-      }
-      const neededBackup = Math.max(2, Math.floor((g.windowMins || 15) / 2));
-      if (backup && backup.length >= neededBackup) {
-        log(`${g.asset} ${S.nyLabel(g.deadlineMs)}: only ${samples.length} live samples; using ${backup.length} backup prices (${backupLabel(a)})`);
-        samples = backup;
-        source = `${backupLabel(a)} (backup: the bot missed the live ${source} samples)`;
-        usedBackup = true;
-      } else {
-        warn(g.key, log, `${g.asset} ${S.nyLabel(g.deadlineMs)}: NOT settling, only ${samples.length} of ${needed} samples and no usable backup. Needs a manual check.`);
-        continue;
-      }
+    const plan = await planFor(g, a, now, log);
+    if (plan.action === "wait") {
+      if (now >= g.deadlineMs + BACKUP_AFTER_MS) warn(g.key, log, `${g.asset} ${S.nyLabel(g.deadlineMs)}: not settled yet: ${plan.reason}`);
+      continue;
     }
+    if (plan.action === "hold") {
+      warn(`${g.key}:hold`, log, `${g.asset} ${S.nyLabel(g.deadlineMs)}: HELD, not settling: ${plan.reason}. Needs a manual check.`);
+      for (const m of g.markets) store.saveHold(m.marketId, { marketId: String(m.marketId), name: m.name, asset: m.asset, level: m.level, deadline: new Date(g.deadlineMs).toISOString(), reason: plan.reason, scheduled: { ...plan.scheduled, samples: undefined, prices: plan.scheduled.samples.length }, heldAt: new Date(now).toISOString() });
+      continue;
+    }
+    const samples = plan.samples;
+    const usedBackup = plan.how === "backup";
+    // Name the sources the samples actually came from (Pyth on-chain, Pyth Pro, Kraken or Jupiter).
+    // Each sample also keeps its own `via` in the receipt, so a mixed window is visible line by line.
+    let source = [...new Set(samples.map((x) => sourceName(a, x.via)))].join(" + ");
+    if (usedBackup) source = `${backupLabel(a)} (backup: the live prices had a gap)`;
+    if (plan.how === "next-window") source += ` (next full window: the scheduled one had a gap)`;
     const average = samples.reduce((s, x) => s + x.price, 0) / samples.length;
-    log(`${g.asset} ${S.nyLabel(g.deadlineMs)}: average of ${samples.length} samples = ${average}`);
+    log(`${g.asset} ${S.nyLabel(g.deadlineMs)}: ${plan.how} window, average of ${samples.length} prices = ${average}`);
     for (const m of g.markets) {
       const pda = new PublicKey(m.marketPda);
       const side = average >= m.level ? "yes" : "no";
@@ -126,14 +148,16 @@ async function settleTick(client, markets, now, log) {
         asset: m.asset,
         level: m.level,
         deadline: new Date(g.deadlineMs).toISOString(),
-        window: { start: new Date(g.windowStartMs).toISOString(), end: new Date(g.deadlineMs).toISOString(), minutes: g.windowMins },
+        window: { start: new Date(plan.window.startMs).toISOString(), end: new Date(plan.window.endMs).toISOString(), minutes: g.windowMins },
         source,
         samples,
         average,
         result: side,
+        // Only when the scheduled window's live prices were not used: what they were and why.
+        scheduled: plan.how === "live" ? undefined : plan.scheduled,
       };
       const hash = await receiptHash(core);
-      const memo = memoText(core, hash);
+      const memo = memoText(core, hash, S.RULE_VERSION);
       let resolveTx;
       try {
         resolveTx = await resolveWithStamp(client, pda, side, memo);
@@ -148,12 +172,13 @@ async function settleTick(client, markets, now, log) {
       const residuals = await client.send.claimLpResiduals(pda).catch((e) => `failed: ${explain(e)}`);
       const winnings = await client.send.claimWinnings(pda).catch((e) => `failed: ${explain(e)}`);
       const receipt = {
-        version: 2,
+        version: S.RULE_VERSION,
         ...core,
         round: m.round,
         sampleCount: samples.length,
         widestConfidence: Math.max(...samples.map((s) => s.conf || 0)),
         usedBackup,
+        settledOn: plan.how,
         hash,
         memo,
         resolveTx,

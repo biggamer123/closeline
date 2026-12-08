@@ -2,7 +2,9 @@
 
 // Opens one short market (about 7.5 min of trading, then a 2-minute window) so the
 // running bot's sampler and settler can be checked end to end before a real deadline.
-//   node bot/scripts/test-settle.cjs [--asset BTC]   (default SOL)
+//   node bot/scripts/test-settle.cjs [--asset SOL]   (default BTC: its Pyth Pro feed updates many times a
+//   second; SOL's on-chain feed updates about once a minute, too slowly to cover a 2-minute test window
+//   under rule v3, so a SOL test market is held instead of settled)
 
 const S = require("@closeline/shared");
 const { latestPrices } = require("../src/feeds/prices.cjs");
@@ -11,7 +13,7 @@ const { clientFor } = require("../src/client.cjs");
 
 (async () => {
   const i = process.argv.indexOf("--asset");
-  const asset = S.getAsset(i > -1 ? process.argv[i + 1].toUpperCase() : "SOL");
+  const asset = S.getAsset(i > -1 ? process.argv[i + 1].toUpperCase() : "BTC");
   const p = (await latestPrices([asset]))[asset.id];
   if (p.error) throw new Error(`${asset.id}: ${p.error}`);
   const now = Date.now();

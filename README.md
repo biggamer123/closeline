@@ -87,36 +87,65 @@ S = price now, K = level, τ = years to the deadline, σ = yearly volatility
 
 `shared/pricing.js` also has implied volatility (`impliedVol`), a market "fear gauge" (`fearGauge`), Protect plans and plain-language sensitivities.
 
-## Settlement rule (version 2)
+## Settlement rule (version 3)
 
-This is the rule every market since 6 December 2026 settles by, stamped `closeline:v2`.
+Every market settled since 8 December 2026 follows this rule. Its settlement transaction is stamped `closeline:v3`. The bot runs the rule in `shared/settlement.js` before it declares a winner, and Verify runs the same code afterwards.
 
-1. **Sampling.** From the start of the window to the deadline, the bot reads the price every **20 seconds**.
-2. **A reading is kept** only if it is at most **60 seconds old**, its uncertainty band is within the tier limit, and it isn't a repeat of the previous reading.
-3. **The result** is the plain average of the kept readings. **At or above the level → YES, otherwise NO.**
-4. **Not enough readings** (fewer than a quarter of the expected count, at least 3): after 2 minutes the bot uses **Kraken's 1-minute closes** for the window, for assets that have a Kraken pair, and the receipt says so. With no backup, the market is **not settled** until it's checked by hand.
-5. **The stamp.** The resolve transaction carries a memo:
+1. **The window** is the last 15, 30 or 60 minutes before the deadline (by tier). Trading stops when it opens.
+2. **Sampling.** From the start of the window the bot reads the price every **20 seconds**. A reading is kept only if it is at most **60 seconds old** when read, its uncertainty band is within the tier limit, and it isn't a repeat.
+3. **Only prices published inside the window count.** Each price is timed by its own publish time, not by when the bot read it.
+4. **The gap check, before any winner is declared.** The counted prices must cover the whole window, with no gap longer than **2 minutes** (a quarter of the window for short test markets), counting the window's start and end. This is the same check Verify runs.
+5. **The result** is the plain average of the counted prices. **At or above the level → YES, otherwise NO.**
+6. **The stamp.** The resolve transaction carries a memo:
    ```
-   closeline:v2 m=<market id> lvl=<level> avg=<average> n=<readings> r=<YES|NO> h=<SHA-256 of the receipt>
+   closeline:v3 m=<market id> lvl=<level> avg=<average> n=<prices> r=<YES|NO> h=<SHA-256 of the receipt>
    ```
-6. **The receipt** is published at `/receipts/<market id>`. It holds every reading with its time and source, plus the Pyth price account and mainnet slot for on-chain readings.
+7. **The receipt** is published at `/receipts/<market id>`. It holds every price with its publish time, read time and source, plus the Pyth price account and mainnet slot for on-chain prices.
 
-A source switch is never silent. Every reading names where it came from, and the receipt lists every source used.
+A source switch is never silent. Every price names where it came from, and the receipt lists every source used.
+
+### When the price feed has missing data
+
+| What happens | What the bot does | What the receipt shows |
+|---|---|---|
+| The feed covers the window | Settles on it | the window, every price |
+| The feed has a gap over 2 minutes (for example it goes down halfway) | **No winner from that window.** Two minutes after the deadline it fetches **Kraken's 1-minute closes** for the same window (BTC, SOL, JUP, EUR/USD) and settles on them if they pass the same gap check | `usedBackup`, the source, and the live prices that had the gap |
+| No backup, or the backup has a gap too | Settles on the **next full window** of the same length after the deadline (4:00–4:15 PM for a 4:00 PM market) that passes the gap check, trying up to **4** windows | `settledOn: "next-window"`, the window used, and the scheduled window's prices with the gap |
+| None of those windows is complete | **Doesn't settle.** The market is listed as held on the Receipts tab and at [`/held`](https://closeline-bot-production.up.railway.app/held) for a manual check | nothing until it's resolved |
+
+Verify checks that a receipt used the window the rule allows. It passes only when the scheduled window ends at the deadline, or when the scheduled window's own prices (kept in the receipt) really have a gap. A settler can't skip a complete window to pick a friendlier one.
+
+**See it on a real receipt:** `node bot/scripts/outage.cjs <market id> --stop-at=7` takes a published receipt, cuts the feed at minute 7, and prints what rule v2 would have done and what rule v3 does. `shared/test/settlement.test.js` runs the same cases on every push: the feed stops halfway, a backup covers it, the next window covers it, the feed stays down, and a price published before the window opens.
+
+### What changed from version 2
+
+Two weak spots in rule v2 came out of a review on 7 December:
+
+- **v2 needed enough readings, not a covered window.** With at least a quarter of the expected readings, it settled even if the feed had stopped halfway, and Verify would then flag the gap. v3 runs the gap check *before* settling.
+- **v2 timed prices by when the bot read them.** A reading taken just after the window opened could have been published up to 60 seconds earlier. v3 counts only prices published inside the window.
+
+We re-checked all 61 real v2 receipts (test markets left out) against the v3 rule:
+- **Early price:** 28 had exactly one price published 13–41 seconds before the window opened. All were on-chain Pyth feeds (SOL, gold, JUP), which publish about once a minute.
+- **Gaps:** all 61 pass the v3 gap check. The largest gap was 63 seconds, against a 120-second limit.
+- **Results:** dropping the early prices changes **no** result.
+
+v2 receipts are still checked against rule v2, the rule they were settled by.
 
 **Why an average and not one print?** A single price at 4:00:00 PM can be pushed by one trade. A 15-minute average can't be pushed cheaply. So a Closeline ticket is a binary option on the *average* price, which is a deliberate product choice.
 
 ## Checking a result yourself
 
-**Verify** (Receipts tab) and `node bot/scripts/verify.cjs <market id>` run the same checks from `shared/verify.js`. They read Solana directly:
+**Verify** (Receipts tab) and `node bot/scripts/verify.cjs <market id>` run the same checks from `shared/verify.js`. They read Solana directly. A v3 receipt gets 11 checks:
 
 | Check | What it proves |
 |---|---|
 | Stamp found in the settlement transaction | The result and the fingerprint were written together |
-| Receipt matches the on-chain stamp | The published receipt hasn't changed since settlement (SHA-256) |
+| Receipt matches the on-chain stamp | The published receipt hasn't changed since settlement (SHA-256), and names the same rule version |
 | Stamp is for this market | The stamp can't be reused from another market |
 | Average is the mean of the published prices | No hidden adjustment |
-| Every price is inside the settlement window | No prices from before trading stopped |
-| **Prices cover the whole window (no long gaps)** | No stretch of prices left out: the largest gap must be ≤ 2 minutes (≤ ¼ of the window for short test markets) |
+| Every price was published inside the settlement window | No prices from before trading stopped (v2 receipts: read inside it) |
+| **Prices cover the whole window (no long gaps)** | No stretch of prices left out: the largest gap must be ≤ 2 minutes (≤ ¼ of the window for short test markets). The bot runs this before settling |
+| Settlement window follows the rule (v3) | The scheduled window was used, or it really had a gap and the next full window was used |
 | Average vs level gives the published result | The YES/NO decision follows the rule |
 | Market's on-chain result matches | The pool pays the same side as the receipt says |
 | Settled by the market's creator | Signed by the market's authority |
@@ -142,7 +171,8 @@ The command line also compares the average with **Kraken's own 1-minute prices**
 - changing a receipt after settlement (the fingerprint is on-chain)
 - settling before the window closed
 - using a price that isn't in the receipt, or getting the average or the YES/NO wrong
-- leaving out a stretch of prices
+- leaving out a stretch of prices, or settling on a window with a gap
+- moving to a later window when the scheduled one was complete
 
 **Still trusted today:** the pm-AMM lets **only a market's creator resolve it**, and resolves immediately. So the Closeline bot is the settler. It could choose among valid readings within the rules, or refuse to settle. Receipts make a wrong result **provable, not impossible**: Closeline is verifiable, not trustless.
 
@@ -181,6 +211,7 @@ A keeper bot keeps each pool near its fair chance, so new traders don't walk int
   - extreme prices (the ±5.9 z clamp) stay finite
 - **Pricing and schedule** (`shared/test/pricing.test.js`): the normal distribution, the fair chance, level grids, implied volatility, New York deadlines, holidays, and when each feed is open.
 - **Verification** (`shared/test/verify.test.js`): gaps in prices are caught, and fingerprints don't depend on key order.
+- **Missing data** (`shared/test/settlement.test.js`): the bot's settlement plan when the feed stops halfway, when a backup or the next window covers it, when it stays down (held), and when a price was published before the window. Verify rejects a receipt that skips a complete window.
 - **End to end on devnet** (`npm run e2e`, run by hand): opens a market, trades, settles and writes a receipt.
 
 ## How it's built

@@ -7,4 +7,5 @@ module.exports = {
   ...require("./assets"),
   ...require("./pricing"),
   ...require("./verify"),
+  ...require("./settlement"),
 };

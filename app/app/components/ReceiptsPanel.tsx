@@ -18,10 +18,12 @@ type Summary = {
   sampleCount?: number;
   source?: string;
   usedBackup?: boolean;
+  settledOn?: string;
   resolveTx?: string;
   settledAt?: string;
 };
 type Check = { check: string; ok: boolean; detail: string };
+type Held = { marketId: string; name: string; reason: string; deadline: string };
 
 const V = verify as unknown as {
   verifyReceipt(a: { receipt: unknown; tx: unknown; onChain: unknown }): Promise<Check[]>;
@@ -32,6 +34,7 @@ export function ReceiptsPanel({ connection, reader }: { connection: Connection; 
   const [list, setList] = useState<Summary[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [checks, setChecks] = useState<Record<string, Check[] | "running" | string>>({});
+  const [held, setHeld] = useState<Held[]>([]);
 
   useEffect(() => {
     // Test markets are hidden unless the address has ?tests (used to check settlement before a real deadline).
@@ -40,6 +43,10 @@ export function ReceiptsPanel({ connection, reader }: { connection: Connection; 
       .then((r) => r.json())
       .then((d: Summary[]) => setList(Array.isArray(d) ? d.filter((r) => r.name && (showTests || !r.name.startsWith("TEST"))) : []))
       .catch(() => setList([]));
+    fetch(`${BOT_URL}/held`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d: Held[]) => setHeld(Array.isArray(d) ? d.filter((h) => showTests || !h.name.startsWith("TEST")) : []))
+      .catch(() => {});
   }, []);
 
   async function run(r: Summary) {
@@ -68,12 +75,29 @@ export function ReceiptsPanel({ connection, reader }: { connection: Connection; 
         checks it against the chain. Our bot still announces each result (the pm-AMM lets only a market&apos;s creator settle it), so this makes a wrong result provable, not
         impossible.
       </p>
+      <p className="mb-5 -mt-2 text-sm text-muted">
+        <span className="text-foreground">Rule v3, since 8 December:</span> only prices published inside the window count, and before declaring a winner the bot runs the same gap check
+        as Verify. If the feed has a gap longer than 2 minutes, it uses Kraken&apos;s 1-minute history for that window; if that has a gap too, it settles on the next full window after
+        the deadline (up to 4 tries); if none is complete, it doesn&apos;t settle and the market is listed here as held.
+      </p>
+      {held.length > 0 && (
+        <div className="mb-5 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
+          <div className="font-medium text-amber-400">Held: not settled because the price feed had gaps</div>
+          <ul className="mt-2 space-y-1">
+            {held.map((h) => (
+              <li key={h.marketId}>
+                {h.name} <span className="text-muted">· {h.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {!list && <p className="text-sm text-muted">Loading receipts…</p>}
       {list && list.length === 0 && <p className="text-sm text-muted">No settled markets yet.</p>}
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
         {list?.map((r) => {
           const c = checks[r.marketId];
-          const stamped = r.version === 2;
+          const stamped = (r.version ?? 0) >= 2;
           return (
             <div key={r.marketId} className="px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
@@ -82,6 +106,8 @@ export function ReceiptsPanel({ connection, reader }: { connection: Connection; 
                   <div className="truncate font-medium">{r.name}</div>
                   <div className="text-xs text-muted">
                     average {Number(r.average).toPrecision(6)} from {r.sampleCount ?? "?"} prices{r.usedBackup ? " (backup source)" : ""}
+                    {r.settledOn === "next-window" ? " (next full window: the feed had a gap)" : ""}
+                    {stamped ? ` · rule v${r.version}` : ""}
                     {r.settledAt ? ` · settled ${new Date(r.settledAt).toLocaleString()}` : ""}
                   </div>
                 </div>
