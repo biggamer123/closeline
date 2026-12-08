@@ -13,6 +13,7 @@ import { LaunchPanel } from "./components/LaunchPanel";
 import { ProtectPanel } from "./components/ProtectPanel";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
 import { ReceiptsPanel } from "./components/ReceiptsPanel";
+import { MoreToDo, TabBar, type View } from "./components/AppTabs";
 import { ModelVsPool } from "./components/ModelVsPool";
 import { Intro } from "./components/Intro";
 import { BOT_URL, MAX_TRADE_USD, settlementRule } from "@/lib/pricing";
@@ -38,10 +39,10 @@ export default function TradePage() {
   // Token balances by mint: display amount and raw 6-decimal amount (for selling back).
   const [holdings, setHoldings] = useState<Map<string, { ui: number; raw: number }>>(new Map());
   const [focusPda, setFocusPda] = useState<string | null>(null);
-  const [view, setView] = useState<"trade" | "protect" | "launch" | "leaders" | "receipts">("trade");
+  const [view, setView] = useState<View>("trade");
 
   // The intro sits above the app. Its buttons scroll down to the app (#app), on the right tab.
-  const openApp = useCallback((v?: "trade" | "protect" | "launch" | "leaders" | "receipts") => {
+  const openApp = useCallback((v?: View) => {
     if (v) setView(v);
     try {
       localStorage.setItem("closeline:introSeen", "1");
@@ -307,27 +308,9 @@ export default function TradePage() {
             </svg>
             <span className="font-display text-xl font-semibold">closeline</span>
           </button>
-          <nav className="ml-2 hidden gap-1 md:flex">
-            {(
-              [
-                ["trade", "Markets"],
-                ["protect", "Protect"],
-                ["launch", "Launch"],
-                ["leaders", "Leaderboard"],
-                ["receipts", "Receipts"],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={`rounded-full px-4 py-1.5 text-sm ${view === v ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
+          <TabBar view={view} onPick={setView} wide />
           <div className="ml-auto flex items-center gap-2">
-            <span className="rounded-full border border-line px-3 py-1.5 text-sm">
+            <span className="shrink-0 rounded-full border border-line px-3 py-1.5 text-sm" title={wallet.publicKey?.toBase58()}>
               {wallet.status === "ready" && wallet.balances ? (
                 <>
                   <span className="font-display font-semibold">${wallet.balances.usdc.toFixed(2)}</span> <span className="text-muted">test USDC</span>
@@ -335,31 +318,17 @@ export default function TradePage() {
               ) : wallet.status === "funding" ? (
                 "Getting test money…"
               ) : wallet.status === "error" ? (
-                wallet.error
+                <span title={wallet.error ?? undefined}>No test money yet</span>
               ) : (
                 "Loading wallet…"
               )}
             </span>
-            <span className="hidden rounded-full bg-surface-2 px-3 py-1.5 font-mono text-xs text-muted sm:inline">
+            <span className="hidden rounded-full bg-surface-2 px-3 py-1.5 font-mono text-xs text-muted sm:inline xl:hidden">
               {wallet.publicKey ? `${wallet.publicKey.toBase58().slice(0, 4)}…${wallet.publicKey.toBase58().slice(-4)}` : "…"}
             </span>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-5 pb-2 md:hidden">
-          {(
-            [
-              ["trade", "Markets"],
-              ["protect", "Protect"],
-              ["launch", "Launch"],
-              ["leaders", "Leaderboard"],
-              ["receipts", "Receipts"],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} onClick={() => setView(v)} className={`rounded-full px-3 py-1 text-sm ${view === v ? "bg-surface-2" : "text-muted"}`}>
-              {label}
-            </button>
-          ))}
-        </nav>
+        <TabBar view={view} onPick={setView} />
       </header>
 
       <main className="mx-auto max-w-6xl px-5 py-6">
@@ -404,6 +373,7 @@ export default function TradePage() {
 
         {view === "trade" && (
           <>
+            <MoreToDo onPick={setView} />
             <div className="mb-5 flex gap-1 overflow-x-auto">
               {CATEGORIES.map((c) => (
                 <button
