@@ -291,7 +291,7 @@ export default function TradePage() {
     setFocusPda(t.pda.toBase58());
     if (s) setSide(s);
     setView("trade");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.getElementById("app")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const featuredActivity = ticket ? activity[ticket.pda.toBase58()] : undefined;
 
@@ -627,7 +627,7 @@ export default function TradePage() {
                 setNotice({ kind: "ok", text: status === "exists" ? `"${name}" already exists, so here it is.` : `Your market is live: "${name}". Buy the first tickets.` });
                 await load();
                 setFocusPda(pda);
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                document.getElementById("app")?.scrollIntoView({ behavior: "smooth", block: "start" });
               }}
             />
           </div>
