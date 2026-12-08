@@ -8,7 +8,9 @@
 |---|---|
 | **Try it** | https://closeline-nine.vercel.app (Solana devnet, test money, no sign-up) |
 | **Settlement receipts** | https://closeline-bot-production.up.railway.app/receipts |
-| **Videos** | Pitch and technical walkthrough: links added on 8 December |
+| **Pitch video** (3 min) | https://closeline-nine.vercel.app/videos/closeline-pitch.mp4 |
+| **Technical video** (5 min) | https://closeline-nine.vercel.app/videos/closeline-technical.mp4 |
+| **Code** | https://github.com/biggamer123/closeline |
 | **Built for** | Solana Foundation "Perps and Prediction Markets" hackathon, 2–8 December 2026 |
 
 > Devnet and test USDC only. Nothing here is real money. Unaudited hackathon prototype.
